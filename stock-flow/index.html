@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock and Flow Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Layout: a lab-bench tool. Left: the system (tank diagram + controls). Right: what it does over time (charts). Stacks on phones. */
+:root {
+  --bg: #eef2f1;
+  --surface: #ffffff;
+  --ink: #13201d;
+  --muted: #5b6b67;
+  --line: #d3ddd9;
+  --stock: #0d7a6f;
+  --in: #2459c9;
+  --out: #c4501a;
+  --warn: #b42318;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1715; --surface: #17221f; --ink: #e4ece9; --muted: #93a39f; --line: #2a3834;
+    --stock: #2bb3a3; --in: #7aa2ff; --out: #f08a54; --warn: #f97066; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1715; --surface: #17221f; --ink: #e4ece9; --muted: #93a39f; --line: #2a3834;
+  --stock: #2bb3a3; --in: #7aa2ff; --out: #f08a54; --warn: #f97066; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+header { display: grid; gap: 12px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.5rem, 3.5vw, 2.1rem); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 1rem; margin: 0; letter-spacing: 0.01em; }
+.sub { margin: 0; color: var(--muted); max-width: 65ch; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 600 0.95rem var(--font-body); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--stock); outline-offset: 2px; }
+.grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 920px) { .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+.col { display: grid; gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.tagline { margin: 0; font-size: 1.05rem; }
+.note { margin: 0; font-size: 0.85rem; color: var(--muted); }
+svg.diagram { width: 100%; height: auto; display: block; }
+.diagram text { font-family: var(--font-body); fill: var(--ink); }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.ro { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.ro .k { font-size: 0.78rem; color: var(--muted); }
+.ro .v { font-family: var(--font-mono); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ro.stock { border-left: 4px solid var(--stock); }
+.ro.in { border-left: 4px solid var(--in); }
+.ro.out { border-left: 4px solid var(--out); }
+.status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 28px; }
+.pill { font: 600 0.82rem var(--font-body); padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.pill.rise { color: var(--in); } .pill.fall { color: var(--out); } .pill.steady { color: var(--muted); }
+.pill.alert { color: #fff; background: var(--warn); border-color: var(--warn); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button.btn { font: 600 0.95rem var(--font-body); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.btn:hover { border-color: var(--muted); }
+button.btn.primary { background: var(--stock); border-color: var(--stock); color: #fff; min-width: 92px; }
+button.btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.scrub { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--stock); }
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 0; border-top: 3px solid; display: inline-block; }
+.sw.dash { border-top-style: dashed; }
+.chart-wrap { position: relative; }
+canvas { width: 100%; display: block; }
+#stockChart { height: 280px; }
+#flowChart { height: 170px; }
+canvas.drawing { cursor: crosshair; touch-action: none; }
+.hint { position: absolute; left: 64px; right: 20px; top: 32px; text-align: center; color: var(--muted); font-size: 0.95rem; pointer-events: none; }
+.hint b { color: var(--ink); }
+.params { display: grid; gap: 14px; }
+.pgroup { display: grid; gap: 10px; }
+.pgroup h3 { margin: 0; font: 600 0.8rem var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.param { display: grid; gap: 2px; }
+.param label { display: flex; justify-content: space-between; gap: 10px; font-size: 0.95rem; }
+.param output { font-family: var(--font-mono); font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.custom-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.custom-fields label { display: grid; gap: 2px; font-size: 0.85rem; color: var(--muted); }
+.custom-fields input, .custom-fields select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; }
+ol.qs { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; max-width: 70ch; }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+summary { cursor: pointer; font-weight: 600; color: var(--stock); }
+details p { margin: 8px 0 0; max-width: 70ch; }
+.linkbtn { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; padding: 0; justify-self: start; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Stock and Flow Simulator</h1>
+    <p class="sub">A stock is anything that accumulates. It only changes through its flows. Pick a system, sketch what you expect, then run it.</p>
+    <nav class="tabs" id="tabs" aria-label="Choose a system"></nav>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel" aria-labelledby="sysTitle">
+        <h2 id="sysTitle">The system</h2>
+        <p class="tagline" id="tagline"></p>
+        <svg class="diagram" id="diagram" viewBox="0 0 660 260" role="img" aria-label="Stock and flow diagram"></svg>
+        <div class="readouts">
+          <div class="ro"><span class="k">Time</span><span class="v" id="roT"></span></div>
+          <div class="ro stock"><span class="k" id="roSK">Stock</span><span class="v" id="roS"></span></div>
+          <div class="ro in"><span class="k" id="roIK">Inflow</span><span class="v" id="roI"></span></div>
+          <div class="ro out"><span class="k" id="roOK">Outflow</span><span class="v" id="roO"></span></div>
+        </div>
+        <div class="status" id="status" aria-live="polite"></div>
+        <div class="controls">
+          <button class="btn primary" id="playBtn">Play</button>
+          <button class="btn" id="stepBtn">Step</button>
+          <button class="btn" id="resetBtn">Back to start</button>
+          <label class="note" for="speed">Speed</label>
+          <select id="speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select>
+        </div>
+        <div class="scrub"><span id="scrubMin"></span><input type="range" id="scrub" min="0" step="any" aria-label="Scrub through time"><span id="scrubMax"></span></div>
+      </section>
+
+      <section class="panel" aria-labelledby="ctlTitle">
+        <h2 id="ctlTitle">Settings</h2>
+        <div id="customFields" class="custom-fields" hidden></div>
+        <div class="params" id="params"></div>
+        <button class="linkbtn" id="resetParams">Restore default settings</button>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="stockTitle">
+        <div class="chart-head">
+          <h2 id="stockTitle">Stock over time</h2>
+          <div class="controls">
+            <button class="btn" id="predictBtn">Draw prediction</button>
+            <button class="btn" id="clearPred">Clear</button>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="sw" style="border-color:var(--stock)"></i><span id="lgStock">Stock</span></span>
+          <span><i class="sw dash" style="border-color:var(--muted)"></i>Your prediction</span>
+          <span id="lgLimit"><i class="sw dash" style="border-color:var(--warn)"></i><span id="lgLimitTxt">Limit</span></span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="stockChart" aria-label="Line chart of the stock over time"></canvas>
+          <div class="hint" id="hint"><b>Before you press Play:</b> tap Draw prediction and sketch what you think the stock will do.</div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="flowTitle">
+        <h2 id="flowTitle">Flows over time</h2>
+        <div class="legend">
+          <span><i class="sw" style="border-color:var(--in)"></i><span id="lgIn">Inflow</span></span>
+          <span><i class="sw" style="border-color:var(--out)"></i><span id="lgOut">Outflow</span></span>
+          <span>Shading: blue gap = stock rising, orange gap = stock falling</span>
+        </div>
+        <canvas id="flowChart" aria-label="Line chart of inflow and outflow over time"></canvas>
+      </section>
+
+      <section class="panel" aria-labelledby="discTitle">
+        <h2 id="discTitle">Discuss</h2>
+        <ol class="qs" id="questions"></ol>
+        <details><summary>Show the takeaway</summary><p id="takeaway"></p></details>
+        <p class="note" id="scNote"></p>
+      </section>
+    </div>
+  </div>
+  <p class="note">Simplified models built for teaching. They show how stocks and flows behave, not precise forecasts.</p>
+</div>
+
+<script>
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const SCENARIOS = [
+  {
+    id: "bathtub", tab: "Bathtub",
+    tagline: "The classic starter. Water runs in from the tap and out through the drain. Partway through, someone turns the tap down.",
+    stock: "Water in the tub", unit: "L", timeUnit: "min", inName: "Tap", outName: "Drain",
+    horizon: 30, yMin: 0, yMax: 220,
+    timeLabel: t => "min " + Math.round(t),
+    policyTime: p => p.change, changeLabel: "Tap turned down",
+    threshold: () => 200, thresholdLabel: "Tub overflows (200 L)",
+    alert: s => s >= 200 ? "Overflowing" : null,
+    params: [
+      { id: "s0", group: "Starting point", label: "Water at start", min: 0, max: 200, step: 5, value: 50, unit: "L" },
+      { id: "tap", group: "Starting point", label: "Tap flow", min: 0, max: 20, step: 0.5, value: 8, unit: "L/min" },
+      { id: "drain", group: "Starting point", label: "Drain flow", min: 0, max: 20, step: 0.5, value: 6, unit: "L/min" },
+      { id: "change", group: "The change", label: "Tap turned down at", min: 0, max: 29, step: 1, value: 15, unit: "min" },
+      { id: "tap2", group: "The change", label: "Tap flow after", min: 0, max: 20, step: 0.5, value: 4, unit: "L/min" }
+    ],
+    init: p => p.s0,
+    inflow: (t, s, p) => t < p.change ? p.tap : p.tap2,
+    outflow: (t, s, p) => p.drain,
+    questions: [
+      "Before you press Play: at what minute will the tub hold the most water?",
+      "At minute 15 the tap is turned down. Does the water level start falling at that moment? Why or why not?",
+      "Look at the flows chart. What tells you whether the level is rising, without looking at the level itself?"
+    ],
+    takeaway: "A stock keeps rising as long as inflow is bigger than outflow, even when the inflow is shrinking. The peak arrives when inflow drops below outflow. Turning the tap down only slows the rise if the tap still runs faster than the drain."
+  },
+  {
+    id: "recycling", tab: "Recycling bay",
+    tagline: "Recyclables collected from the building's floors pile up in the loading bay until the hauler takes them away. On day 20 a recycling campaign starts.",
+    stock: "Recyclables in the bay", unit: "kg", timeUnit: "day", inName: "Collected from floors", outName: "Hauler pickup",
+    horizon: 60, yMin: 0, yMax: 2200,
+    timeLabel: t => "day " + Math.round(t),
+    policyTime: p => p.change, changeLabel: "Campaign starts",
+    threshold: () => 1500, thresholdLabel: "Bay full (1,500 kg)",
+    alert: s => s >= 1500 ? "Bay overflowing" : null,
+    params: [
+      { id: "s0", group: "Starting point", label: "In the bay at start", min: 0, max: 1500, step: 10, value: 100, unit: "kg" },
+      { id: "col", group: "Starting point", label: "Collected per day", min: 0, max: 400, step: 5, value: 120, unit: "kg/day" },
+      { id: "cap", group: "Starting point", label: "Hauler capacity per day", min: 0, max: 400, step: 5, value: 150, unit: "kg/day" },
+      { id: "change", group: "The change", label: "Campaign starts on", min: 0, max: 59, step: 1, value: 20, unit: "day" },
+      { id: "col2", group: "The change", label: "Collected per day after", min: 0, max: 400, step: 5, value: 200, unit: "kg/day" }
+    ],
+    init: p => p.s0,
+    inflow: (t, s, p) => t < p.change ? p.col : p.col2,
+    outflow: (t, s, p) => p.cap,
+    questions: [
+      "The campaign raises collection by two thirds. Who in the building would call that a success, and who would call it a problem?",
+      "How much hauler capacity would keep the bay below its limit? Find it with the sliders.",
+      "Where else in your organisation could improving one step overload the next one?"
+    ],
+    takeaway: "Improving one flow can overload the next part of the system. The stock shows the mismatch as a backlog, and it often builds up far from where the change was made. Here the bay starts filling the moment collection outpaces pickup, and it keeps filling every day the gap remains."
+  },
+  {
+    id: "co2", tab: "Carbon in the air",
+    tagline: "CO₂ builds up in the atmosphere from emissions. Oceans and land absorb part of the excess each year. From 2030, emissions are cut.",
+    stock: "CO₂ in the atmosphere", unit: "ppm", timeUnit: "year", inName: "Emissions", outName: "Absorbed by oceans and land",
+    horizon: 100, yMin: 280, yMax: 560,
+    timeLabel: t => String(2025 + Math.round(t)),
+    policyTime: p => p.start, changeLabel: "Cuts begin",
+    threshold: () => 450, thresholdLabel: "450 ppm reference",
+    alert: () => null,
+    params: [
+      { id: "e0", group: "Starting point", label: "Emissions today", min: 0, max: 10, step: 0.1, value: 5.2, unit: "ppm/yr" },
+      { id: "k", group: "Starting point", label: "Share of excess absorbed each year", min: 0.5, max: 5, step: 0.1, value: 2, unit: "%" },
+      { id: "start", group: "The change", label: "Cuts begin in", min: 0, max: 75, step: 1, value: 5, unit: "", fmt: v => String(2025 + v) },
+      { id: "cut", group: "The change", label: "Size of cut", min: 0, max: 100, step: 5, value: 50, unit: "%" },
+      { id: "ramp", group: "The change", label: "Years to reach full cut", min: 1, max: 40, step: 1, value: 20, unit: "yrs" }
+    ],
+    init: () => 425,
+    inflow: (t, s, p) => p.e0 * (1 - (p.cut / 100) * clamp((t - p.start) / p.ramp, 0, 1)),
+    outflow: (t, s, p) => (p.k / 100) * Math.max(0, s - 280),
+    questions: [
+      "If emissions are cut in half, does the amount of CO₂ in the air go down? Sketch your guess first.",
+      "What has to be true about the two flows for the concentration to start falling?",
+      "News says \"emissions fell this year\". Why might people read that as \"the problem is shrinking\"?"
+    ],
+    takeaway: "Cutting the inflow slows the rise but does not reverse it until emissions fall below what oceans and land absorb. The stock responds to the gap between the flows, not to the direction the inflow is moving. That is why even large cuts can coincide with record concentrations.",
+    note: "Rough one-box model. The y-axis starts at 280 ppm, the pre-industrial level. Absorption is proportional to CO₂ above that level."
+  },
+  {
+    id: "fishery", tab: "Fishery",
+    tagline: "A fish population regrows on its own, fastest when it is at half its natural maximum. Fishing boats catch a fixed quota each year. In year 10 the quota is raised.",
+    stock: "Fish population", unit: "kt", timeUnit: "year", inName: "Natural regrowth", outName: "Catch",
+    horizon: 50, yMin: 0, yMax: 1050,
+    timeLabel: t => "yr " + Math.round(t),
+    policyTime: p => p.change, changeLabel: "Quota raised",
+    threshold: () => 500, thresholdLabel: "Fastest regrowth (500 kt)",
+    alert: s => s < 20 ? "Collapsed" : null,
+    params: [
+      { id: "s0", group: "Starting point", label: "Fish at start", min: 50, max: 1000, step: 10, value: 600, unit: "kt" },
+      { id: "r", group: "Starting point", label: "Regrowth rate", min: 10, max: 60, step: 1, value: 30, unit: "%/yr" },
+      { id: "q", group: "Starting point", label: "Catch quota", min: 0, max: 150, step: 1, value: 70, unit: "kt/yr" },
+      { id: "change", group: "The change", label: "Quota raised in", min: 0, max: 49, step: 1, value: 10, unit: "yr" },
+      { id: "q2", group: "The change", label: "Quota after", min: 0, max: 150, step: 1, value: 85, unit: "kt/yr" }
+    ],
+    init: p => p.s0,
+    inflow: (t, s, p) => (p.r / 100) * s * (1 - s / 1000),
+    outflow: (t, s, p) => t < p.change ? p.q : p.q2,
+    questions: [
+      "The quota rises from 70 to 85 kt, about 20% more. What do you expect to happen to the fish?",
+      "Find the highest quota the fishery can sustain indefinitely. How close was the original quota?",
+      "For the first few years after the change, catches look fine. What would fishers and regulators see, and what would they miss?"
+    ],
+    takeaway: "Here the inflow depends on the stock itself, which creates a feedback loop. Above the maximum sustainable yield (about 75 kt with these settings), each year's catch shrinks the population, which shrinks regrowth, which speeds the decline. A modest change can tip the system into collapse, and the early warning signs are easy to miss.",
+    note: "Logistic regrowth with a natural maximum of 1,000 kt. Maximum sustainable yield = regrowth rate × 1,000 ÷ 4."
+  },
+  {
+    id: "custom", tab: "Your own", custom: true,
+    tagline: "Model a stock from your own work: stock on a shelf, a project backlog, headcount, a budget. Name it, set the flows, and add one change.",
+    stock: "Project backlog", unit: "tasks", timeUnit: "week", inName: "New requests", outName: "Tasks completed",
+    outMode: "const",
+    horizon: 50, yMin: 0, yMax: 0,
+    timeLabel: function (t) { return this.timeUnit + " " + Math.round(t); },
+    policyTime: p => p.change, changeLabel: "Change",
+    threshold: () => null, thresholdLabel: "",
+    alert: () => null,
+    params: [
+      { id: "s0", group: "Starting point", label: "Stock at start", min: 0, max: 500, step: 1, value: 100, unit: "" },
+      { id: "inf", group: "Starting point", label: "Inflow per period", min: 0, max: 50, step: 0.5, value: 12, unit: "" },
+      { id: "outf", group: "Starting point", label: "Outflow per period", min: 0, max: 50, step: 0.5, value: 10, unit: "" },
+      { id: "change", group: "The change", label: "Change happens at", min: 0, max: 49, step: 1, value: 25, unit: "" },
+      { id: "inf2", group: "The change", label: "Inflow after", min: 0, max: 50, step: 0.5, value: 6, unit: "" }
+    ],
+    init: p => p.s0,
+    inflow: (t, s, p) => t < p.change ? p.inf : p.inf2,
+    outflow: function (t, s, p) { return this.outMode === "pct" ? s * p.outf / 100 : p.outf; },
+    questions: [
+      "What is the stock, and what unit is it measured in? What are the time periods?",
+      "What drives the inflow and the outflow? Does either one depend on the size of the stock?",
+      "Who in your organisation watches the flows, and who watches the stock? Do they talk to each other?"
+    ],
+    takeaway: "Every stock in your work follows the same rule: it changes only by the difference between what comes in and what goes out. When an outflow depends on the stock (switch the outflow to a percentage to try it), the stock settles toward a level where the flows balance instead of growing or draining without limit.",
+    note: ""
+  }
+];
+
+// ---------- state ----------
+const store = {};
+SCENARIOS.forEach(s => { store[s.id] = { p: Object.fromEntries(s.params.map(x => [x.id, x.value])), pred: null }; });
+let sc = SCENARIOS[1];
+let traj = null, tf = 0, playing = false, predicting = false, dirty = true, dashOff = 0;
+const DUR = 10; // seconds for a full run at normal speed
+const $ = id => document.getElementById(id);
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function P() { return store[sc.id].p; }
+function fmt(v) {
+  if (v == null || !isFinite(v)) return "–";
+  const a = Math.abs(v);
+  if (a < 0.05) return "0";
+  return a >= 100 ? Math.round(v).toLocaleString() : (Math.round(v * 10) / 10).toLocaleString(undefined, { minimumFractionDigits: a < 10 ? 1 : 0, maximumFractionDigits: 1 });
+}
+function rateUnit() {
+  if (sc.custom) return sc.unit + "/" + sc.timeUnit;
+  return sc.unit + "/" + (sc.timeUnit === "year" ? "yr" : sc.timeUnit);
+}
+
+// ---------- simulation ----------
+function simulate() {
+  const p = P(), N = sc.horizon, sub = 20, dt = 1 / sub;
+  let s = sc.init(p);
+  const S = [], I = [], O = [];
+  const flows = (t, s) => {
+    const i = Math.max(0, sc.inflow(t, s, p));
+    let o = Math.max(0, sc.outflow(t, s, p));
+    o = Math.min(o, s / dt + i); // cannot remove more than is there
+    return [i, o];
+  };
+  for (let n = 0; n <= N; n++) {
+    const [i0, o0] = flows(n, s);
+    S.push(s); I.push(i0); O.push(o0);
+    if (n === N) break;
+    for (let k = 0; k < sub; k++) {
+      const [i, o] = flows(n + k * dt, s);
+      s = Math.max(0, s + (i - o) * dt);
+    }
+  }
+  const maxS = Math.max(...S), maxF = Math.max(...I, ...O, 1e-6);
+  let yMax = Math.max(sc.yMax || 0, maxS * 1.1);
+  const th = sc.threshold(p);
+  if (th != null) yMax = Math.max(yMax, th * 1.1);
+  traj = { S, I, O, N, yMin: sc.yMin || 0, yMax, maxF };
+  dirty = true;
+}
+function interp(arr, t) {
+  const i = Math.floor(t), f = t - i;
+  if (i >= arr.length - 1) return arr[arr.length - 1];
+  return arr[i] * (1 - f) + arr[i + 1] * f;
+}
+
+// ---------- UI build ----------
+function buildTabs() {
+  const nav = $("tabs"); nav.innerHTML = "";
+  SCENARIOS.forEach(s => {
+    const b = document.createElement("button");
+    b.className = "tab"; b.textContent = s.tab; b.setAttribute("aria-pressed", s === sc);
+    b.onclick = () => selectScenario(s);
+    nav.appendChild(b);
+  });
+}
+function buildParams() {
+  const box = $("params"); box.innerHTML = "";
+  const groups = {};
+  sc.params.forEach(par => {
+    if (!groups[par.group]) {
+      const g = document.createElement("div"); g.className = "pgroup";
+      g.innerHTML = `<h3>${par.group}</h3>`; box.appendChild(g); groups[par.group] = g;
+    }
+    const id = "p_" + sc.id + "_" + par.id;
+    const d = document.createElement("div"); d.className = "param";
+    d.innerHTML = `<label for="${id}"><span>${paramLabel(par)}</span><output id="${id}_o"></output></label>
+      <input type="range" id="${id}" min="${par.min}" max="${par.max}" step="${par.step}" value="${P()[par.id]}">`;
+    groups[par.group].appendChild(d);
+    const inp = d.querySelector("input"), out = d.querySelector("output");
+    const show = () => out.textContent = paramValue(par, +inp.value);
+    show();
+    inp.addEventListener("input", () => { P()[par.id] = +inp.value; show(); simulate(); });
+  });
+}
+function paramLabel(par) {
+  if (sc.custom && par.id === "outf" && sc.outMode === "pct") return "Outflow, share of stock per period";
+  return par.label;
+}
+function paramValue(par, v) {
+  if (par.fmt) return par.fmt(v);
+  let u = par.unit;
+  if (sc.custom) {
+    if (par.id === "s0") u = sc.unit;
+    else if (par.id === "change") u = sc.timeUnit;
+    else if (par.id === "outf" && sc.outMode === "pct") u = "%";
+    else u = rateUnit();
+  }
+  return (Number.isInteger(par.step) ? v : v.toFixed(1)) + (u ? (u === "%" ? "%" : " " + u) : "");
+}
+function buildCustom() {
+  const box = $("customFields");
+  box.hidden = !sc.custom;
+  if (!sc.custom) { box.innerHTML = ""; return; }
+  const fields = [["stock", "Stock name"], ["unit", "Unit"], ["timeUnit", "Time period"], ["inName", "Inflow name"], ["outName", "Outflow name"]];
+  box.innerHTML = fields.map(([k, l]) => `<label for="cf_${k}">${l}<input id="cf_${k}" type="text" value="${sc[k]}" maxlength="40"></label>`).join("") +
+    `<label for="cf_mode">Outflow is<select id="cf_mode"><option value="const">A fixed amount per period</option><option value="pct">A share of the stock</option></select></label>`;
+  fields.forEach(([k]) => $("cf_" + k).addEventListener("input", e => { sc[k] = e.target.value || "–"; buildParams(); updateLabels(); dirty = true; }));
+  const m = $("cf_mode"); m.value = sc.outMode;
+  m.addEventListener("change", () => { sc.outMode = m.value; buildParams(); simulate(); });
+}
+function updateLabels() {
+  $("tagline").textContent = sc.tagline;
+  $("roSK").textContent = sc.stock; $("roIK").textContent = sc.inName; $("roOK").textContent = sc.outName;
+  $("lgStock").textContent = sc.stock; $("lgIn").textContent = sc.inName; $("lgOut").textContent = sc.outName;
+  $("lgLimit").hidden = sc.threshold(P()) == null; $("lgLimitTxt").textContent = sc.thresholdLabel;
+  $("questions").innerHTML = sc.questions.map(q => `<li>${q}</li>`).join("");
+  $("takeaway").textContent = sc.takeaway;
+  $("scNote").textContent = sc.note || "";
+  $("scrubMin").textContent = sc.timeLabel(0); $("scrubMax").textContent = sc.timeLabel(sc.horizon);
+  $("scrub").max = sc.horizon;
+  dTxt.stock.textContent = sc.stock; dTxt.inName.textContent = sc.inName; dTxt.outName.textContent = sc.outName;
+}
+function selectScenario(s) {
+  sc = s; tf = 0; playing = false; predicting = false;
+  document.querySelector("details").open = false;
+  buildTabs(); buildCustom(); buildParams(); simulate(); updateLabels(); updateButtons();
+}
+
+// ---------- diagram ----------
+const NS = "http://www.w3.org/2000/svg";
+const dTxt = {};
+const dEl = {};
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || $("diagram")).appendChild(e); return e;
+}
+function cloud(cx, cy, label) {
+  const g = el("g", {});
+  [[-14, 4, 13], [2, -6, 15], [16, 4, 12], [0, 8, 13]].forEach(([dx, dy, r]) => el("circle", { cx: cx + dx, cy: cy + dy, r, fill: "var(--surface)", stroke: "var(--muted)", "stroke-width": 1.5 }, g));
+  el("rect", { x: cx - 26, y: cy + 4, width: 52, height: 14, fill: "var(--surface)" }, g);
+  el("line", { x1: cx - 27, y1: cy + 17, x2: cx + 28, y2: cy + 17, stroke: "var(--muted)", "stroke-width": 1.5 }, g);
+  const t = el("text", { x: cx, y: cy + 40, "text-anchor": "middle", "font-size": 12, fill: "var(--muted)" }, g);
+  t.style.fill = "var(--muted)"; t.textContent = label;
+}
+function buildDiagram() {
+  const y = 135;
+  cloud(48, y - 6, "Source");
+  cloud(612, y - 6, "Sink");
+  dEl.inPipe = el("line", { x1: 76, y1: y, x2: 250, y2: y, stroke: "var(--in)", "stroke-linecap": "butt" });
+  dEl.inDash = el("line", { x1: 76, y1: y, x2: 250, y2: y, stroke: "rgba(255,255,255,0.55)", "stroke-dasharray": "6 12" });
+  dEl.outPipe = el("line", { x1: 410, y1: y, x2: 584, y2: y, stroke: "var(--out)" });
+  dEl.outDash = el("line", { x1: 410, y1: y, x2: 584, y2: y, stroke: "rgba(255,255,255,0.55)", "stroke-dasharray": "6 12" });
+  // valves
+  [[163, "var(--in)"], [497, "var(--out)"]].forEach(([x, c]) => {
+    el("polygon", { points: `${x - 13},${y - 17} ${x},${y} ${x - 13},${y + 17}`, fill: c, stroke: "var(--surface)", "stroke-width": 2 });
+    el("polygon", { points: `${x + 13},${y - 17} ${x},${y} ${x + 13},${y + 17}`, fill: c, stroke: "var(--surface)", "stroke-width": 2 });
+    el("line", { x1: x, y1: y, x2: x, y2: y - 30, stroke: c, "stroke-width": 2.5 });
+    el("rect", { x: x - 9, y: y - 34, width: 18, height: 5, rx: 2, fill: c });
+  });
+  dTxt.inName = el("text", { x: 163, y: y + 42, "text-anchor": "middle", "font-size": 13, "font-weight": 600 });
+  dTxt.inRate = el("text", { x: 163, y: y + 60, "text-anchor": "middle", "font-size": 13, "font-family": "JetBrains Mono, monospace" });
+  dTxt.outName = el("text", { x: 497, y: y + 42, "text-anchor": "middle", "font-size": 13, "font-weight": 600 });
+  dTxt.outRate = el("text", { x: 497, y: y + 60, "text-anchor": "middle", "font-size": 13, "font-family": "JetBrains Mono, monospace" });
+  // tank
+  const defs = el("defs", {});
+  const cp = el("clipPath", { id: "tankClip" }, defs);
+  el("rect", { x: 252, y: 32, width: 156, height: 196, rx: 5 }, cp);
+  el("rect", { x: 250, y: 30, width: 160, height: 200, rx: 6, fill: "var(--bg)" });
+  dEl.fill = el("rect", { x: 250, y: 230, width: 160, height: 0, fill: "var(--stock)", "clip-path": "url(#tankClip)", opacity: 0.85 });
+  dEl.th = el("line", { x1: 250, y1: 0, x2: 410, y2: 0, stroke: "var(--warn)", "stroke-width": 2, "stroke-dasharray": "6 4" });
+  el("rect", { x: 250, y: 30, width: 160, height: 200, rx: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2.5 });
+  dTxt.stockVal = el("text", { x: 330, y: 126, "text-anchor": "middle", "font-size": 26, "font-weight": 700, "font-family": "Archivo, sans-serif", "paint-order": "stroke", stroke: "var(--surface)", "stroke-width": 5 });
+  dTxt.stockUnit = el("text", { x: 330, y: 148, "text-anchor": "middle", "font-size": 13, "paint-order": "stroke", stroke: "var(--surface)", "stroke-width": 4 });
+  dTxt.stock = el("text", { x: 330, y: 252, "text-anchor": "middle", "font-size": 14, "font-weight": 600 });
+  dTxt.net = el("text", { x: 330, y: 20, "text-anchor": "middle", "font-size": 12, "font-family": "JetBrains Mono, monospace" });
+}
+function updateDiagram(s, i, o) {
+  const frac = clamp((s - traj.yMin) / (traj.yMax - traj.yMin), 0, 1);
+  const h = 200 * frac;
+  dEl.fill.setAttribute("y", 230 - h); dEl.fill.setAttribute("height", h);
+  const th = sc.threshold(P());
+  if (th == null) dEl.th.style.display = "none";
+  else { dEl.th.style.display = ""; const ty = 230 - 200 * clamp((th - traj.yMin) / (traj.yMax - traj.yMin), 0, 1); dEl.th.setAttribute("y1", ty); dEl.th.setAttribute("y2", ty); }
+  const wIn = 3 + 18 * i / traj.maxF, wOut = 3 + 18 * o / traj.maxF;
+  dEl.inPipe.setAttribute("stroke-width", wIn); dEl.inDash.setAttribute("stroke-width", Math.max(1, wIn * 0.3));
+  dEl.outPipe.setAttribute("stroke-width", wOut); dEl.outDash.setAttribute("stroke-width", Math.max(1, wOut * 0.3));
+  if (playing && !reduceMotion) {
+    dashOff += 1;
+    dEl.inDash.setAttribute("stroke-dashoffset", -dashOff * (0.4 + 2.5 * i / traj.maxF));
+    dEl.outDash.setAttribute("stroke-dashoffset", -dashOff * (0.4 + 2.5 * o / traj.maxF));
+  }
+  dTxt.inRate.textContent = fmt(i) + " " + rateUnit();
+  dTxt.outRate.textContent = fmt(o) + " " + rateUnit();
+  dTxt.stockVal.textContent = fmt(s);
+  dTxt.stockUnit.textContent = sc.unit;
+  const net = i - o;
+  dTxt.net.textContent = "net change " + (net >= 0 ? "+" : "−") + fmt(Math.abs(net)) + " " + rateUnit();
+}
+
+// ---------- charts ----------
+const charts = {};
+function sizeCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  const c = cv.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0);
+  charts[cv.id] = { cv, c, w: r.width, h: r.height };
+  dirty = true;
+}
+function niceTicks(min, max, n) {
+  const step0 = (max - min) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), f = step0 / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  const out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const M = { l: 54, r: 14, t: 16, b: 28 };
+function frame(ch, yMin, yMax) {
+  const { c, w, h } = ch, pw = w - M.l - M.r, ph = h - M.t - M.b, N = traj.N;
+  const X = t => M.l + pw * t / N, Y = v => M.t + ph * (1 - (v - yMin) / (yMax - yMin));
+  c.clearRect(0, 0, w, h);
+  c.font = "12px 'JetBrains Mono', monospace"; c.lineWidth = 1;
+  const lineC = css("--line"), mutedC = css("--muted");
+  c.fillStyle = mutedC; c.strokeStyle = lineC;
+  c.textAlign = "right"; c.textBaseline = "middle";
+  niceTicks(yMin, yMax, 4).forEach(v => { const y = Y(v); c.beginPath(); c.moveTo(M.l, y); c.lineTo(w - M.r, y); c.stroke(); c.fillText(fmt(v), M.l - 6, y); });
+  c.textAlign = "center"; c.textBaseline = "top";
+  const xt = niceTicks(0, N, pw < 360 ? 3 : 5);
+  xt.forEach(t => c.fillText(sc.timeLabel(t), clamp(X(t), M.l + 18, w - M.r - 18), h - M.b + 8));
+  // policy marker
+  const pt = sc.policyTime(P());
+  if (pt > 0 && pt < N) {
+    const x = X(pt); c.save(); c.setLineDash([3, 4]); c.strokeStyle = mutedC; c.beginPath(); c.moveTo(x, M.t); c.lineTo(x, h - M.b); c.stroke(); c.restore();
+    c.font = "600 12px 'Source Sans 3', sans-serif"; c.fillStyle = css("--ink");
+    c.textAlign = x > w - 110 ? "right" : "left"; c.textBaseline = "top";
+    c.fillText(sc.changeLabel, x + (c.textAlign === "left" ? 5 : -5), M.t + 2);
+  }
+  return { X, Y, pw, ph };
+}
+function drawSeries(c, X, Y, arr, upto, color, width) {
+  c.strokeStyle = color; c.lineWidth = width; c.lineJoin = "round"; c.beginPath();
+  const k = Math.floor(upto);
+  for (let i = 0; i <= k; i++) { const x = X(i), y = Y(arr[i]); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  if (upto > k && k < arr.length - 1) c.lineTo(X(upto), Y(interp(arr, upto)));
+  c.stroke();
+}
+function drawStock() {
+  const ch = charts.stockChart; if (!ch) return;
+  const { c, w, h } = ch, { yMin, yMax, S } = traj;
+  const { X, Y } = frame(ch, yMin, yMax);
+  const th = sc.threshold(P());
+  if (th != null) {
+    const y = Y(th); c.save(); c.setLineDash([6, 4]); c.strokeStyle = css("--warn"); c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(M.l, y); c.lineTo(w - M.r, y); c.stroke(); c.restore();
+    c.font = "12px 'Source Sans 3', sans-serif"; c.fillStyle = css("--warn"); c.textAlign = "right"; c.textBaseline = "bottom";
+    c.fillText(sc.thresholdLabel, w - M.r - 2, y - 3);
+  }
+  // prediction
+  const pred = store[sc.id].pred;
+  if (pred) {
+    c.save(); c.setLineDash([7, 5]); c.strokeStyle = css("--muted"); c.lineWidth = 2.5; c.beginPath();
+    let on = false;
+    pred.forEach((v, i) => { if (v == null) { on = false; return; } const x = X(i), y = Y(v); on ? c.lineTo(x, y) : c.moveTo(x, y); on = true; });
+    c.stroke(); c.restore();
+  }
+  if (tf > 0) {
+    const stockC = css("--stock");
+    // area
+    c.save(); c.globalAlpha = 0.12; c.fillStyle = stockC; c.beginPath(); c.moveTo(X(0), Y(yMin));
+    const k = Math.floor(tf);
+    for (let i = 0; i <= k; i++) c.lineTo(X(i), Y(S[i]));
+    c.lineTo(X(tf), Y(interp(S, tf))); c.lineTo(X(tf), Y(yMin)); c.closePath(); c.fill(); c.restore();
+    drawSeries(c, X, Y, S, tf, stockC, 3);
+  }
+  const ex = X(tf), ey = Y(interp(S, tf));
+  c.fillStyle = css("--stock"); c.beginPath(); c.arc(ex, ey, 5, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = css("--surface"); c.lineWidth = 2; c.stroke();
+}
+function drawFlows() {
+  const ch = charts.flowChart; if (!ch) return;
+  const { c } = ch, { I, O, maxF } = traj;
+  const { X, Y } = frame(ch, 0, maxF * 1.15);
+  if (tf <= 0) return;
+  const inC = css("--in"), outC = css("--out");
+  const k = Math.floor(tf);
+  c.save(); c.globalAlpha = 0.18;
+  for (let i = 0; i < Math.min(k + 1, traj.N); i++) {
+    const t1 = Math.min(i + 1, tf); if (t1 <= i) break;
+    const a1 = I[i], b1 = O[i], a2 = interp(I, t1), b2 = interp(O, t1);
+    c.fillStyle = (a1 + a2) >= (b1 + b2) ? inC : outC;
+    c.beginPath(); c.moveTo(X(i), Y(a1)); c.lineTo(X(t1), Y(a2)); c.lineTo(X(t1), Y(b2)); c.lineTo(X(i), Y(b1)); c.closePath(); c.fill();
+  }
+  c.restore();
+  drawSeries(c, X, Y, O, tf, outC, 2.5);
+  drawSeries(c, X, Y, I, tf, inC, 2.5);
+}
+
+// ---------- readouts ----------
+function updateReadouts() {
+  const s = interp(traj.S, tf), i = interp(traj.I, tf), o = interp(traj.O, tf);
+  $("roT").textContent = sc.timeLabel(tf);
+  $("roS").textContent = fmt(s) + " " + sc.unit;
+  $("roI").textContent = fmt(i);
+  $("roO").textContent = fmt(o);
+  updateDiagram(s, i, o);
+  const net = i - o, tol = 0.01 * traj.maxF;
+  let html = net > tol ? `<span class="pill rise">Stock rising</span>` : net < -tol ? `<span class="pill fall">Stock falling</span>` : `<span class="pill steady">Flows balanced, stock steady</span>`;
+  const a = sc.alert(s, P());
+  if (a) html += `<span class="pill alert">${a}</span>`;
+  const st = $("status"); if (st.innerHTML !== html) st.innerHTML = html;
+  $("hint").hidden = !(tf === 0 && !store[sc.id].pred && !predicting);
+  if (document.activeElement !== $("scrub")) $("scrub").value = tf;
+}
+
+// ---------- playback ----------
+let speed = 1, lastTs = 0;
+function loop(ts) {
+  const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
+  if (playing) {
+    tf += dt * traj.N * speed / DUR;
+    if (tf >= traj.N) { tf = traj.N; playing = false; updateButtons(); }
+    dirty = true;
+  }
+  if (dirty) { drawStock(); drawFlows(); updateReadouts(); dirty = false; }
+  requestAnimationFrame(loop);
+}
+function updateButtons() {
+  $("playBtn").textContent = playing ? "Pause" : (tf >= traj.N ? "Replay" : (tf > 0 ? "Resume" : "Play"));
+  $("predictBtn").textContent = predicting ? "Done drawing" : "Draw prediction";
+  $("predictBtn").classList.toggle("on", predicting);
+  $("stockChart").classList.toggle("drawing", predicting);
+}
+$("playBtn").onclick = () => {
+  if (playing) playing = false;
+  else { if (tf >= traj.N) tf = 0; playing = true; predicting = false; }
+  updateButtons(); dirty = true;
+};
+$("stepBtn").onclick = () => { playing = false; tf = Math.min(traj.N, Math.floor(tf + 1e-6) + 1); updateButtons(); dirty = true; };
+$("resetBtn").onclick = () => { playing = false; tf = 0; updateButtons(); dirty = true; };
+$("speed").onchange = e => speed = +e.target.value;
+$("scrub").addEventListener("input", e => { playing = false; tf = +e.target.value; updateButtons(); dirty = true; });
+$("resetParams").onclick = () => { store[sc.id].p = Object.fromEntries(sc.params.map(x => [x.id, x.value])); buildParams(); simulate(); updateLabels(); };
+
+// ---------- prediction drawing ----------
+$("predictBtn").onclick = () => { predicting = !predicting; if (predicting) { playing = false; tf = 0; } updateButtons(); dirty = true; };
+$("clearPred").onclick = () => { store[sc.id].pred = null; dirty = true; };
+let drawingNow = false, lastPt = null;
+function toData(ev) {
+  const ch = charts.stockChart, r = ch.cv.getBoundingClientRect();
+  const pw = ch.w - M.l - M.r, ph = ch.h - M.t - M.b;
+  const t = clamp(Math.round((ev.clientX - r.left - M.l) / pw * traj.N), 0, traj.N);
+  const v = clamp(traj.yMin + (1 - (ev.clientY - r.top - M.t) / ph) * (traj.yMax - traj.yMin), traj.yMin, traj.yMax);
+  return [t, v];
+}
+function addPt(ev) {
+  const [t, v] = toData(ev);
+  const st = store[sc.id];
+  if (!st.pred || st.pred.length !== traj.N + 1) st.pred = new Array(traj.N + 1).fill(null);
+  if (lastPt && lastPt[0] !== t) {
+    const [t0, v0] = lastPt, dir = t > t0 ? 1 : -1;
+    for (let k = t0; k !== t; k += dir) st.pred[k] = v0 + (v - v0) * (k - t0) / (t - t0);
+  }
+  st.pred[t] = v; lastPt = [t, v]; dirty = true;
+}
+const scv = $("stockChart");
+scv.addEventListener("pointerdown", e => { if (!predicting) return; drawingNow = true; lastPt = null; scv.setPointerCapture(e.pointerId); addPt(e); e.preventDefault(); });
+scv.addEventListener("pointermove", e => { if (drawingNow) addPt(e); });
+["pointerup", "pointercancel"].forEach(n => scv.addEventListener(n, () => { drawingNow = false; lastPt = null; }));
+
+// ---------- start ----------
+buildDiagram();
+const ro = new ResizeObserver(entries => entries.forEach(en => sizeCanvas(en.target)));
+ro.observe($("stockChart")); ro.observe($("flowChart"));
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => dirty = true);
+new MutationObserver(() => dirty = true).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+selectScenario(sc);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
