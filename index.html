@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Systems Thinking & Sustainability — Class Tools</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f7f6f3; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dc;
+    --accent:#2f7d5b; --accent-soft:#e3f1ea;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141414; --panel:#1e1e1f; --ink:#f2f2f2; --muted:#a0a0a6; --line:#333336; --accent:#5cc394; --accent-soft:#1f3329; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  main{max-width:900px;margin:0 auto;padding:40px 20px 56px}
+  .eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+  h1{font-size:clamp(26px,5vw,36px);line-height:1.15;margin:6px 0 10px;letter-spacing:-.02em}
+  .intro{color:var(--muted);max-width:620px;margin:0 0 32px;font-size:15.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+  .card{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:20px;text-decoration:none;color:inherit;transition:transform .12s, box-shadow .12s, border-color .12s}
+  a.card:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.06)}
+  a.card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .icon{width:44px;height:44px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+  .icon svg{width:24px;height:24px}
+  .card h2{font-size:17px;margin:4px 0 0}
+  .card p{margin:0;color:var(--muted);font-size:14px;flex:1}
+  .go{font-size:14px;font-weight:600;color:var(--accent)}
+  .soon{opacity:.6}
+  .soon .go{color:var(--muted)}
+  footer{margin-top:40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Class tools</div>
+  <h1>Systems Thinking &amp; Sustainability</h1>
+  <p class="intro">Interactive tools we use in class. Open any of them in your browser — no sign-up needed. Your work is saved in your own browser on this device.</p>
+
+  <div class="grid" id="tools"></div>
+
+  <footer>Tip: bookmark this page to find every tool in one place.</footer>
+</main>
+
+<script>
+/* ================================================================
+   EDIT YOUR TOOLS HERE
+   - folder: the folder name in your repo (each folder has its own index.html)
+   - soon: true shows the card greyed out as "Coming soon" with no link
+   Add, remove or reorder entries freely.
+   ================================================================ */
+const TOOLS = [
+  { folder:"sankey",      title:"Sankey Builder",        icon:"sankey",
+    desc:"Map flows of energy, water or materials and see where the biggest losses are.", soon:false },
+  { folder:"stock-flow",  title:"Stock & Flow Builder",  icon:"stock",
+    desc:"Model how stocks build up or drain over time through inflows and outflows.",   soon:false },
+  { folder:"causal-loop", title:"Causal Loop Builder",   icon:"loop",
+    desc:"Draw cause-and-effect links and find reinforcing and balancing loops.",        soon:false },
+  { folder:"iceberg",     title:"Iceberg Model",         icon:"iceberg",
+    desc:"Dig beneath events to the patterns, structures and mental models behind them.", soon:false },
+];
+
+const ICONS = {
+  sankey:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h4c5 0 5 6 10 6h4"/><path d="M3 12h4c5 0 5 6 10 6h4" opacity=".6"/><path d="M3 18h4"/></svg>`,
+  stock:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="7" width="8" height="10" rx="1.5"/><path d="M2 12h6M16 12h6"/><path d="M5 9l3 3-3 3M19 9l3 3-3 3"/></svg>`,
+  loop:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17 2v4h4"/><path d="M10 12h4M12 10v4"/></svg>`,
+  iceberg:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9l3-5 3 5"/><path d="M2 10h20" opacity=".6"/><path d="M7 10l-2 5 7 6 7-6-2-5"/></svg>`,
+};
+
+const grid = document.getElementById("tools");
+grid.innerHTML = TOOLS.map(t => {
+  const inner = `
+    <div class="icon">${ICONS[t.icon] || ICONS.sankey}</div>
+    <h2>${t.title}</h2>
+    <p>${t.desc}</p>
+    <span class="go">${t.soon ? "Coming soon" : "Open tool →"}</span>`;
+  return t.soon
+    ? `<div class="card soon" aria-disabled="true">${inner}</div>`
+    : `<a class="card" href="${t.folder}/">${inner}</a>`;
+}).join("");
+</script>
+</body>
+</html>
