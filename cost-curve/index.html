@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carbon Cost Curve</title>
+<meta name="claude:search" content="A marginal abatement cost curve (MACC) builder. Enter each carbon-cutting measure's upfront cost, yearly saving, lifetime and tonnes cut, then see them ranked by cost per tonne, which ones reach a target and which are worth doing at a given carbon price. Includes sample cases for an office building, a delivery fleet and a factory.">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f8fa,#0e151b);--card:light-dark(#fff,#16212a);--fg:light-dark(#14232e,#e4edf2);
+  --muted:light-dark(#5b6b77,#93a5b2);--line:light-dark(#d9e1e7,#2a3a46);
+  --accent:light-dark(#0f6e8c,#5cc0de);--accent-soft:light-dark(#e1f1f6,#163543);--on:light-dark(#fff,#062330);
+  --warn:light-dark(#b4531a,#f0a36b);--quiet:light-dark(#a9b7c1,#51636f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}h2{font-size:20px;line-height:1.25}
+.muted{color:var(--muted);font-size:14px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px}
+.top{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.brand{font-weight:700;font-size:16px;margin-right:auto}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+main{max-width:1240px;margin:auto;padding:20px 16px 48px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <h1 class="brand">Carbon Cost Curve</h1>
+  <div class="tools">
+    <select id="example" class="btn" aria-label="Load an example">
+      <option value="">Load example…</option><option value="office">Office building</option>
+      <option value="fleet">Delivery fleet</option><option value="factory">Factory</option><option value="blank">Start blank</option>
+    </select>
+    <button class="btn" id="btnSave">Save / Load</button>
+    <button class="btn primary" id="btnSummary">Summary</button>
+  </div>
+</div></header>
+<main>
+<style>
+#question{width:100%;border:0;border-bottom:2px solid var(--line);background:none;font-size:clamp(21px,3.4vw,30px);font-weight:700;line-height:1.2;padding:4px 0 8px;resize:none;field-sizing:content}
+#question:focus{outline:0;border-color:var(--accent)}
+.pick{font-size:clamp(26px,4vw,38px);line-height:1.12;font-weight:750;color:var(--accent);margin:4px 0 8px;overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 4px}
+.stats b{display:block;font-size:clamp(18px,3vw,26px);line-height:1.2;overflow-wrap:anywhere}.stats span{font-size:14px;color:var(--muted)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--muted);margin-top:14px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#plot{position:relative;margin-top:8px}#chart{width:100%;height:340px;display:block;touch-action:pan-y}
+#chart text{font-size:13px;fill:var(--muted)}#chart .bar{cursor:pointer}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px #0003;display:none;width:210px}
+.rank{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 28px}
+.rank li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.rank li.off{color:var(--muted)}.rank b{font-variant-numeric:tabular-nums;text-align:right}.rank small{display:block;font-size:13px;color:var(--muted)}
+</style>
+<section class="card">
+  <textarea id="question" rows="1" aria-label="Question to answer" placeholder="Whose carbon are you cutting?"></textarea>
+  <div id="verdict" aria-live="polite" style="margin-top:16px"></div>
+  <div class="key"><span><i style="background:var(--accent)"></i>Saves money</span><span><i style="background:var(--warn)"></i>Costs money</span><span>Pale bars aren't needed for the target</span></div>
+  <div id="plot"><svg id="chart" role="img"></svg><div id="tip"></div></div>
+  <p class="muted">Height is the cost per tonne, and wider bars cut more carbon. Bars below the line save more than they cost.</p>
+  <ol class="rank" id="rank"></ol>
+  <p class="muted" id="source" style="margin-top:14px"></p>
+</section>
+
+<style>
+.sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+@media(max-width:800px){.sets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.f{display:block;font-size:14px;font-weight:600}
+.f input{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 10px;font-size:16px;font-weight:400;min-height:44px}
+#price{margin-top:14px;font-weight:600}
+</style>
+<section class="card"><h2>Set the target and the carbon price</h2>
+  <p class="muted">The carbon price is what a tonne of emissions costs you, through a tax or a price you set internally.</p>
+  <div class="sets">
+    <label class="f">Target, tonnes a year<input type="number" min="0" step="any" id="target" data-g="target"></label>
+    <label class="f">Carbon price a tonne<input type="number" min="0" step="any" id="cp" data-g="cp"></label>
+    <label class="f">Discount rate, %<input type="number" min="0" max="50" step="any" id="rate" data-g="rate"></label>
+    <label class="f">Currency<input id="cur" maxlength="4" data-g="cur"></label>
+  </div><p id="price"></p></section>
+
+<style>
+.m{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:minmax(0,1.7fr) repeat(4,minmax(0,1fr)) 92px;gap:10px;align-items:end}
+.m:first-child{border:0}.m .act{display:flex;flex-direction:column;align-items:flex-start}
+.m label.on{font-size:14px;display:flex;gap:6px;align-items:center;min-height:32px}.m label.on input{width:18px;height:18px;accent-color:var(--accent)}
+.x-btn{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;min-height:32px;padding:4px 0}.x-btn:hover{color:var(--warn)}
+@media(max-width:800px){.m{grid-template-columns:repeat(2,minmax(0,1fr))}.m .nm,.m .act{grid-column:1/3}.m .act{flex-direction:row;justify-content:space-between;align-items:center}}
+.care p+p{margin-top:10px}
+</style>
+<section class="card"><h2>List your measures</h2>
+  <p class="muted">Yearly saving is the change in running costs. Use a minus if the measure costs more to run.</p>
+  <div id="list"></div><button class="btn" id="addM">Add measure</button></section>
+<section class="card care"><h2>Read this chart with care</h2>
+  <p style="margin-top:8px"><b>Measures overlap.</b> Efficient lights leave less for solar panels to offset, so real totals are usually lower than the sum of the bars.</p>
+  <p><b>Below zero, order can mislead.</b> When a measure saves money, cutting fewer tonnes makes its saving per tonne look bigger. Compare total savings there.</p>
+  <p><b>Cheapest first isn't always first.</b> Large projects with long lead times may need to start before the easy wins are finished.</p></section>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);width:min(680px,calc(100vw - 32px));padding:18px}
+dialog::backdrop{background:#050f168c}
+dialog textarea{width:100%;height:46vh;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px;font-size:16px}
+.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;gap:14px;z-index:9;white-space:nowrap}
+#toast button{border:0;background:none;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+<dialog id="dlg"><h2 id="dT"></h2><p class="muted" id="dS"></p><textarea id="dText" aria-label="Text to copy or paste"></textarea>
+  <div class="end"><button class="btn" id="dClose">Close</button><button class="btn" id="dLoad">Load this code</button><button class="btn primary" id="dCopy">Copy</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+/* EXAMPLES: edit or add cases here.
+   Each measure is [name, upfront cost, yearly saving, lifetime in years, tonnes CO2e cut a year]. */
+const EXAMPLES={
+ office:{q:"How can our office building cut carbon at the lowest cost?",target:250,cp:50,rate:6,cur:"S$",
+  note:"Illustrative case. Costs, savings and tonnes are assumptions to replace with your own quotes, bills and emissions factors.",
+  m:[["LED lighting",120000,45000,10,72],["Smart cooling controls",80000,30000,8,48],["Rooftop solar",400000,42000,20,67],["Efficient chillers",900000,70000,20,112],["Window film",90000,8000,10,13],["Food waste collection",15000,-6000,5,25]]},
+ fleet:{q:"What is the cheapest way to cut our delivery fleet's emissions?",target:200,cp:50,rate:8,cur:"S$",
+  note:"Illustrative case. All figures are assumptions, not vendor data.",
+  m:[["Eco-driving training",10000,22000,3,40],["Route optimisation",20000,30000,5,55],["Electric vans",400000,60000,8,110],["Cargo bikes downtown",45000,9000,5,14],["Biofuel blend",0,-36000,1,120]]},
+ factory:{q:"Which factory upgrades should we fund to cut carbon?",target:350,cp:50,rate:8,cur:"S$",
+  note:"Illustrative case. All figures are assumptions, not engineering estimates.",
+  m:[["Fix compressed air leaks",15000,24000,3,38],["Variable speed drives",90000,26000,10,42],["Waste heat recovery",250000,40000,15,130],["Rooftop solar",500000,56000,20,90],["Industrial heat pump",600000,20000,15,210]]},
+ blank:{q:"",target:100,cp:50,rate:6,cur:"$",note:"",m:[["Measure 1",10000,3000,10,20],["Measure 2",10000,1000,10,20]]}
+};
+const $=i=>document.getElementById(i),KEY="cost-curve-v1",EPS=1e-9,NUM=["c","s","l","t"];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const num=(v,a,b,d)=>v!==null&&v!==""&&Number.isFinite(+v)?Math.min(b,Math.max(a,+v)):d;
+const LIM={c:[0,1e12],s:[-1e12,1e12],l:[1,100],t:[0,1e12]};
+function normalize(v){
+  if(!v||!Array.isArray(v.m)||!v.m.length) throw 0;
+  return{q:String(v.q??""),note:String(v.note??""),target:num(v.target,0,1e12,0),cp:num(v.cp,0,1e9,0),rate:num(v.rate,0,50,6),cur:String(v.cur??"$").slice(0,4),
+   m:v.m.slice(0,15).map(k=>({n:String(k?.n??""),on:k?.on!==false,c:num(k?.c,...LIM.c,0),s:num(k?.s,...LIM.s,0),l:num(k?.l,...LIM.l,10),t:num(k?.t,...LIM.t,0)}))};
+}
+const make=k=>{const e=EXAMPLES[k];return normalize({...e,m:e.m.map(([n,c,s,l,t])=>({n,c,s,l,t}))})};
+let S;try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{S=make("office")}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const mN=i=>S.m[i].n.trim()||"Measure "+(i+1);
+const and=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
+const n0=v=>(Math.abs(v)<10&&v%1?+v.toFixed(1):Math.round(v)).toLocaleString("en");
+const money=v=>{const a=Math.abs(v),r=a>=999500?+(a/1e6).toFixed(2)+"m":Math.round(a).toLocaleString("en");return(v<0&&Math.round(a)?"−":"")+S.cur+r};
+
+/* ---------- the maths ----------
+   Upfront cost is spread evenly over the lifetime at the discount rate (an annuity).
+   Net yearly cost = that yearly share minus the yearly saving. Cost per tonne = net / tonnes. */
+const yearly=(c,l,r)=>r>0?c*r/(1-(1+r)**-l):c/l;
+function analyse(){
+  const all=S.m.map((m,i)=>({i,...m,net:yearly(m.c,m.l,S.rate/100)-m.s})),use=all.filter(m=>m.on&&m.t>0);
+  use.forEach(m=>m.per=m.net/m.t);use.sort((a,b)=>a.per-b.per);
+  let x=0;use.forEach(m=>{m.x=x;m.need=x<S.target-EPS;x+=m.t});
+  const plan=use.filter(m=>m.need),sum=(a,k)=>a.reduce((n,m)=>n+m[k],0);
+  return{use,total:x,plan,met:x>=S.target-EPS,t:sum(plan,"t"),c:sum(plan,"c"),net:sum(plan,"net"),pay:use.filter(m=>m.per<=S.cp+EPS),missing:all.filter(m=>m.on&&!(m.t>0))};
+}
+function words(A){
+  if(!A.use.length)return{h:"Add a measure to begin",p:"Each measure needs the tonnes it cuts a year."};
+  if(!A.plan.length)return{h:"Set a target to begin",p:"Enter how many tonnes a year you want to cut."};
+  const k=A.plan.length,about=v=>"about "+money(+v.toPrecision(2)),flat=Math.abs(A.net)<.5,them=k>1?`${["","","Two","Three","Four","Five","Six","Seven","Eight","Nine"][k]||k} measures`:mN(A.plan[0].i);
+  const money1=flat?"break even":A.net<0?`save ${about(-A.net)} a year`:`spend ${about(A.net)} a year`;
+  if(!A.met)return{h:"The target is out of reach",p:`Everything listed cuts ${n0(A.total)} tonnes a year, which is ${n0(S.target-A.total)} short. Add measures or lower the target.`};
+  const pos=A.plan.filter(m=>m.net>0),neg=A.plan.filter(m=>m.net<0);
+  return{h:`Hit the target and ${money1}`,p:`${them} ${k>1?"reach":"reaches"} the target of ${n0(S.target)} tonnes a year, starting with the cheapest.${pos.length&&A.net<0?` The savings from ${and(neg.map(m=>mN(m.i)))} more than cover ${and(pos.map(m=>mN(m.i)))}.`:""}`};
+}
+function priceText(A){
+  if(!A.use.length)return"";const next=A.use.find(m=>m.per>S.cp+EPS),n=A.pay.length;
+  return`At ${money(S.cp)} a tonne, ${n===A.use.length?"every measure is":n?`${n} of ${A.use.length} measures ${n>1?"are":"is"}`:"no measure is"} worth doing on cost alone.${next?` ${mN(next.i)} comes next, once the price passes ${money(next.per)}.`:""}`;
+}
+
+/* ---------- drawing ---------- */
+function drawInputs(){
+  $("question").value=S.q;["target","cp","rate","cur"].forEach(k=>$(k).value=S[k]);
+  $("list").innerHTML=S.m.map((m,i)=>`<div class="m"><label class="f nm">Measure ${i+1}<input id="n${i}" data-i="${i}" data-k="n" value="${esc(m.n)}"></label>${[["c","Upfront cost"],["s","Yearly saving"],["l","Lifetime, years"],["t","Tonnes cut a year"]].map(([k,l])=>`<label class="f">${l}<input type="number" step="any" id="${k}${i}" data-i="${i}" data-k="${k}" value="${m[k]}"></label>`).join("")}<div class="act"><label class="on"><input type="checkbox" data-i="${i}" data-k="on"${m.on?" checked":""}>Include</label>${S.m.length>1?`<button class="x-btn" data-x="${i}" aria-label="Remove ${esc(mN(i))}">Remove</button>`:""}</div></div>`).join("");
+  $("addM").disabled=S.m.length>=15;
+}
+function draw(){
+  save();const A=analyse(),w=words(A);
+  $("verdict").innerHTML=`<p class="pick">${esc(w.h)}</p><p>${esc(w.p)}</p>${A.plan.length?`<div class="stats"><div><b>${n0(A.t)} t</b><span>cut a year</span></div><div><b>${esc(money(A.c))}</b><span>needed upfront</span></div><div><b>${esc(money(Math.abs(A.net)))}</b><span>net ${A.net<0?"saving":"cost"} a year</span></div></div><p class="muted">Net figures spread the upfront cost over each measure's lifetime.</p>`:""}`;
+  $("price").textContent=priceText(A);$("source").textContent=S.note;
+  $("rank").innerHTML=A.use.map((m,k)=>`<li class="${m.need?"":"off"}"><span>${k+1}</span><span>${esc(mN(m.i))}<small>${n0(m.t)} tonnes a year${m.need?"":", not needed for the target"}</small></span><b>${esc(money(m.per))}/t</b></li>`).join("")+A.missing.map(m=>`<li class="off"><span></span><span>${esc(mN(m.i))}<small>Enter the tonnes it cuts to add it to the chart</small></span><b></b></li>`).join("");
+  drawChart(A);
+}
+function ticks(a,b,n){const s=(b-a)/n,p=10**Math.floor(Math.log10(s)),f=s/p,q=(f<1.5?1:f<3?2:f<7?5:10)*p,o=[];for(let v=Math.ceil(a/q)*q;v<=b+EPS;v+=q)o.push(Math.abs(v)<EPS?0:v);return o}
+let geo=null;
+function drawChart(A=analyse()){
+  const svg=$("chart"),W=svg.clientWidth,H=340;if(!W)return;$("tip").style.display="none";
+  if(!A.use.length){svg.innerHTML="";geo=null;return}
+  const v=A.use.map(m=>m.per);let lo=Math.min(0,...v),hi=Math.max(0,S.cp,...v);const pad=(hi-lo||1)*.08;hi+=pad;if(lo<0)lo-=pad;
+  const yt=ticks(lo,hi,5),l=14+Math.max(...yt.map(t=>money(t).length))*7.4,r=W-10,t=26,b=H-44,xm=Math.max(A.total,Math.min(S.target,A.total*1.3));
+  const X=q=>l+q/xm*(r-l),Y=q=>b-(q-lo)/(hi-lo)*(b-t);
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.setAttribute("aria-label","Measures ranked by cost per tonne. "+A.use.map(m=>`${mN(m.i)} ${money(m.per)}`).join(", "));
+  let s=yt.map(q=>`<line x1="${l}" x2="${r}" y1="${Y(q)}" y2="${Y(q)}" stroke="var(--line)"/><text x="${l-6}" y="${Y(q)+4}" text-anchor="end">${esc(money(q))}</text>`).join("");
+  s+=A.use.map((m,k)=>{const x=X(m.x),w=Math.max(1,X(m.x+m.t)-x-2),y0=Y(0),y=Y(m.per),h=Math.max(2,Math.abs(y-y0)),up=m.per>=0;
+    return`<g class="bar" data-b="${k}"><rect x="${x}" y="${t}" width="${w+2}" height="${b-t}" fill="transparent"/><rect x="${x+1}" y="${up?y0-h:y0}" width="${w}" height="${h}" rx="3" fill="var(${up?"--warn":"--accent"})" opacity="${m.need?1:.35}"/>${w>=9?`<text x="${x+1+w/2}" y="${h>=22?(up?y0-7:y0+16):(up?y0+16:y0-6)}" text-anchor="middle" style="fill:var(${h>=22&&m.need?"--on":"--fg"});font-weight:700">${k+1}</text>`:""}</g>`}).join("");
+  s+=`<line x1="${l}" x2="${r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--fg)"/>`;
+  s+=ticks(0,xm,W<500?3:6).map(q=>`<text x="${X(q)}" y="${b+18}" text-anchor="middle">${n0(q)}</text>`).join("")+`<text x="${(l+r)/2}" y="${H-6}" text-anchor="middle">Tonnes cut a year, added up</text>`;
+  if(S.cp>0)s+=`<line x1="${l}" x2="${r}" y1="${Y(S.cp)}" y2="${Y(S.cp)}" stroke="var(--fg)" stroke-dasharray="3 4" pointer-events="none"/><text x="${l+4}" y="${Y(S.cp)-6}" pointer-events="none" style="fill:var(--fg)">Carbon price ${esc(money(S.cp))}</text>`;
+  if(S.target>0&&S.target<=xm){const x=X(S.target),e=x>W*.6;s+=`<line x1="${x}" x2="${x}" y1="${t-6}" y2="${b}" stroke="var(--fg)" stroke-width="2" pointer-events="none"/><text x="${x+(e?-6:6)}" y="${t-10}" text-anchor="${e?"end":"start"}" style="fill:var(--fg);font-weight:700">Target ${n0(S.target)} t</text>`}
+  svg.innerHTML=s;geo={A,X,W};
+}
+const show=e=>{const g=e.target.closest?.(".bar");if(!g||!geo){$("tip").style.display="none";return}const m=geo.A.use[g.dataset.b],x=geo.X(m.x+m.t/2),T=$("tip");
+  T.innerHTML=`<b>${esc(mN(m.i))}</b><br>${esc(money(m.per))} a tonne<br>${n0(m.t)} tonnes a year<br>${esc(money(Math.abs(m.net)))} net ${m.net<0?"saving":"cost"} a year`;T.style.display="block";T.style.left=Math.max(0,Math.min(geo.W-210,x-105))+"px"};
+$("chart").addEventListener("pointermove",show);$("chart").addEventListener("pointerdown",show);
+$("chart").addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")$("tip").style.display="none"});
+const ro=new ResizeObserver(()=>drawChart());ro.observe($("chart"));
+
+/* ---------- editing ---------- */
+let tt;
+function toast(m,undo){const e=$("toast");e.textContent=m;if(undo){const b=document.createElement("button");b.textContent="Undo";b.onclick=()=>{S=undo;all();e.style.display="none"};e.append(b)}
+  e.style.display="flex";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",undo?7000:2200)}
+const all=()=>{drawInputs();draw()};
+function change(fn,msg){const old=JSON.parse(JSON.stringify(S));fn();all();if(msg)toast(msg,old)}
+$("question").addEventListener("input",e=>{S.q=e.target.value;save()});
+document.querySelector(".sets").addEventListener("input",e=>{const k=e.target.dataset.g,v=e.target.value;S[k]=k==="cur"?v:num(v,0,k==="rate"?50:1e12,0);draw()});
+$("list").addEventListener("input",e=>{const{i,k}=e.target.dataset,m=S.m[i];if(k==="n")m.n=e.target.value;else if(k==="on")m.on=e.target.checked;else m[k]=num(e.target.value,...LIM[k],k==="l"?1:0);draw()});
+/* On leaving a box, show the value actually used (for example, a lifetime of 0 becomes 1) */
+$("list").addEventListener("change",e=>{const{i,k}=e.target.dataset;if(NUM.includes(k))e.target.value=S.m[i][k]});
+document.querySelector(".sets").addEventListener("change",e=>{e.target.value=S[e.target.dataset.g]});
+$("list").addEventListener("click",e=>{const x=e.target.dataset.x;if(x!==undefined)change(()=>S.m.splice(+x,1),"Measure removed")});
+$("addM").onclick=()=>{change(()=>S.m.push({n:"New measure",on:true,c:0,s:0,l:10,t:0}));$("n"+(S.m.length-1)).select()};
+$("example").addEventListener("change",e=>{const k=e.target.value;e.target.value="";if(k)change(()=>S=make(k),"Loaded")});
+
+/* ---------- summary, save and load ---------- */
+function summary(){
+  const A=analyse(),w=words(A);
+  return[S.q||"Carbon cost curve","",w.h,w.p,...(A.plan.length?["",`Cut: ${n0(A.t)} tonnes a year`,`Upfront: ${money(A.c)}`,`Net ${A.net<0?"saving":"cost"}: ${money(Math.abs(A.net))} a year`]:[]),"","Measures, cheapest first",...A.use.map((m,k)=>`${k+1}. ${mN(m.i)}: ${money(m.per)} a tonne, ${n0(m.t)} tonnes a year${m.need?"":" (not needed for the target)"}`),"",priceText(A),"",`Method: upfront cost spread over each lifetime at a ${S.rate}% discount rate, minus the yearly saving, divided by tonnes cut. Overlaps between measures aren't counted.`,...(S.note?["",S.note]:[])].join("\n");
+}
+function open(t,s,x,load){$("dT").textContent=t;$("dS").textContent=s;$("dText").value=x;$("dLoad").hidden=!load;$("dLoad").style.display=load?"":"none";$("dlg").showModal()}
+$("btnSummary").onclick=()=>open("Summary","Copy this into a memo, email or slide.",summary());
+$("btnSave").onclick=()=>open("Save / Load","Your work saves in this browser. To move or share it, copy this code, then paste it here on another device.",JSON.stringify(S),true);
+$("dClose").onclick=()=>$("dlg").close();
+$("dLoad").onclick=()=>{try{const n=normalize(JSON.parse($("dText").value));$("dlg").close();change(()=>S=n,"Loaded")}catch{$("dS").textContent="That code couldn't be read. Check it was copied in full."}};
+$("dCopy").onclick=()=>(navigator.clipboard?navigator.clipboard.writeText($("dText").value):Promise.reject()).then(()=>$("dCopy").textContent="Copied").catch(()=>{$("dText").select();$("dS").textContent="Select all and copy it yourself."}).finally(()=>setTimeout(()=>$("dCopy").textContent="Copy",1800));
+all();
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?.(d=>{try{S=normalize(d);all()}catch{}});
+}
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strategy Toolkit: Tools for Systems Thinking &amp; Strategy</title>
-<meta name="description" content="Six interactive tools for working through complex problems, from finding the root cause to choosing what to do.">
+<meta name="description" content="Seven interactive tools for working through complex problems, from finding the root cause to choosing what to do.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -44,7 +44,7 @@
 <main>
   <div class="eyebrow">Strategy toolkit</div>
   <h1>Tools for Systems Thinking &amp; Strategy</h1>
-  <p class="intro">Six interactive tools for working through complex problems, from finding the root cause to choosing what to do. I designed them for strategists and for the sustainability class I teach, and built them with AI.</p>
+  <p class="intro">Seven interactive tools for working through complex problems, from finding the root cause to choosing what to do. I designed them for strategists and for the sustainability class I teach, and built them with AI.</p>
   <p class="intro">Try any of them in your browser, with no sign-up. Your work saves in your own browser on this device.</p>
   <p class="by">By <strong>Faizal Zulkefli</strong><a href="https://www.linkedin.com/in/faizal-zulkefli-4ba1481b5" rel="me noopener">LinkedIn profile →</a></p>
 
@@ -80,9 +80,13 @@ const TOOLS = [
   { folder:"scenario-planner", title:"Scenario Planner", icon:"scenario",
     ask:"Will this still work if the future changes?",
     desc:"Test options against four possible futures and spot the early signs to watch.", soon:false },
+  { folder:"cost-curve", title:"Carbon Cost Curve", icon:"curve",
+    ask:"What is the cheapest way to cut carbon?",
+    desc:"Rank carbon-cutting measures by cost per tonne and see which ones reach your target.", soon:false },
 ];
 
 const ICONS = {
+  curve:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20"/><path d="M4 12v7h4v-7M8 12v3h5v-3M13 12V9h4v3M17 9V4h3v8"/></svg>`,
   scenario:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h5M8 12c5 0 4-7 9-7h3M8 12c5 0 4 7 9 7h3M8 12h12" /></svg>`,
   matrix:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/><path d="M12.5 15l2 2 3.5-4"/></svg>`,
   sankey:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h4c5 0 5 6 10 6h4"/><path d="M3 12h4c5 0 5 6 10 6h4" opacity=".6"/><path d="M3 18h4"/></svg>`,
