@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Matrix Builder</title>
+<meta name="claude:search" content="A weighted decision matrix for comparing options against criteria. Set weights with sliders, score each option from 1 to 5, and see the ranking, why the leader is ahead and what would change the answer. Includes sample cases on office waste, delivery fleets and market entry. Also known as a multi-criteria analysis or Pugh matrix.">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f8fa,#0e151b);--card:light-dark(#fff,#16212a);--fg:light-dark(#14232e,#e4edf2);
+  --muted:light-dark(#5b6b77,#93a5b2);--line:light-dark(#d9e1e7,#2a3a46);
+  --accent:light-dark(#0f6e8c,#5cc0de);--accent-soft:light-dark(#e1f1f6,#163543);--on:light-dark(#fff,#062330);
+  --warn:light-dark(#b4531a,#f0a36b);--quiet:light-dark(#a9b7c1,#51636f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}h2{font-size:20px;line-height:1.25}
+.muted{color:var(--muted);font-size:14px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px}
+.top{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.brand{font-weight:700;font-size:16px;margin-right:auto}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+main{max-width:1240px;margin:auto;padding:20px 16px 48px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <h1 class="brand">Decision Matrix Builder</h1>
+  <div class="tools">
+    <select id="example" class="btn" aria-label="Load an example">
+      <option value="">Load example…</option><option value="waste">Office waste</option>
+      <option value="fleet">Delivery fleet</option><option value="market">Market entry</option><option value="blank">Start blank</option>
+    </select>
+    <button class="btn" id="btnSave">Save / Load</button>
+    <button class="btn primary" id="btnSummary">Summary</button>
+  </div>
+</div></header>
+<main>
+<style>
+#question{width:100%;border:0;border-bottom:2px solid var(--line);background:none;font-size:clamp(21px,3.4vw,30px);font-weight:700;line-height:1.2;padding:4px 0 8px;resize:none;field-sizing:content}
+#question:focus{outline:0;border-color:var(--accent)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;margin-top:16px}
+@media(max-width:800px){.hero,.two{grid-template-columns:minmax(0,1fr)!important}}
+.pick{font-size:clamp(26px,4vw,38px);line-height:1.1;font-weight:750;color:var(--accent);margin:4px 0 10px;overflow-wrap:anywhere}
+.badge{display:inline-block;background:var(--accent-soft);border-radius:99px;padding:3px 11px;font-size:14px;font-weight:600;margin-bottom:8px}
+.bars{display:grid;gap:12px;align-content:center}
+.bar .t{display:flex;justify-content:space-between;gap:12px;margin-bottom:4px}.bar b{font-variant-numeric:tabular-nums}
+.track{height:18px;background:var(--bg);border-radius:4px}
+.fill{height:100%;border-radius:0 4px 4px 0;background:var(--quiet);transition:width .2s}.bar.win .fill{background:var(--accent)}.bar.win{font-weight:700}
+</style>
+<section class="card">
+  <textarea id="question" rows="1" aria-label="Decision to make" placeholder="What decision are you making?"></textarea>
+  <div class="hero"><div id="verdict" aria-live="polite"></div><div class="bars" id="bars"></div></div>
+  <p class="muted" id="source" style="margin-top:14px"></p>
+</section>
+
+<style>
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:separate;border-spacing:0;width:100%}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+th.name{position:sticky;left:0;background:var(--card);text-align:left;min-width:215px;padding-left:0;z-index:1}
+.opt{min-width:122px}
+.in{width:100%;border:1px solid transparent;border-radius:6px;background:none;padding:6px;font-weight:600;font-size:16px;min-height:44px}
+.in:hover{border-color:var(--line)}
+.opt .in{text-align:center;resize:none;field-sizing:content}
+.note{font-weight:400;font-size:14px;color:var(--muted);min-height:32px;padding:4px 6px}
+.w{display:flex;align-items:center;gap:8px;padding:0 6px;font-weight:400;font-size:14px}
+.w input{flex:1;accent-color:var(--accent);height:32px}.w output{width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;min-height:32px;padding:4px 6px}.x:hover{color:var(--warn)}
+.score{width:64px;height:44px;border:1px solid var(--line);border-radius:8px;text-align:center;text-align-last:center;font-weight:650;cursor:pointer}
+.score.key{outline:2px solid var(--warn);outline-offset:1px}
+@media(max-width:600px){th.name{min-width:126px;width:126px}.opt{min-width:82px;font-size:14px}.opt .in{font-size:14px;padding:4px 0}.score{width:56px}.w{gap:4px}.w output{width:34px}.swipe{display:block!important}}
+.adds{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style>
+<section class="card">
+  <h2>Weigh the criteria and score the options</h2>
+  <p class="muted">Slide to set how much each criterion matters. Score 1 (poor) to 5 (excellent), so a cheap option scores high on affordability.</p><p class="muted swipe" style="display:none;margin-top:6px;font-weight:600">Swipe the table sideways to see every option.</p>
+  <div class="scroll"><table id="matrix"></table></div>
+  <p class="muted" id="keynote" style="margin-top:12px"></p>
+  <div class="adds"><button class="btn" id="addC">Add criterion</button><button class="btn" id="addO">Add option</button></div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:16px}
+.dv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 48px;gap:10px;align-items:center;margin-top:12px;font-size:15px}
+.dv .ax{height:16px;position:relative;background:linear-gradient(var(--quiet),var(--quiet)) center/1px 100% no-repeat}
+.dv i{position:absolute;top:0;bottom:0}.dv b{text-align:right;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.chips button{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 13px;min-height:44px;font-size:14px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+#plot{position:relative}#chart{width:100%;height:270px;display:block;touch-action:pan-y}
+#chart text{font-size:13px;fill:var(--muted)}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px #0003;display:none;width:200px}
+#tip div{display:flex;justify-content:space-between;gap:8px}
+</style>
+<div class="two">
+  <section class="card"><h2 id="whyT"></h2><p class="muted" id="whyS"></p><div id="why"></div></section>
+  <section class="card"><h2>What would change the answer?</h2>
+    <p class="muted">Pick a criterion to see every option's score as its weight goes from 0 to 100%. The other weights keep their proportions.</p>
+    <div class="chips" id="chips"></div><p id="flip" style="font-weight:600"></p>
+    <div id="plot"><svg id="chart" role="img"></svg><div id="tip"></div></div>
+  </section>
+</div>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);width:min(680px,calc(100vw - 32px));padding:18px}
+dialog::backdrop{background:#050f168c}
+dialog textarea{width:100%;height:46vh;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px;font-size:16px}
+.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;gap:14px;z-index:9;white-space:nowrap}
+#toast button{border:0;background:none;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+<dialog id="dlg"><h2 id="dT"></h2><p class="muted" id="dS"></p><textarea id="dText" aria-label="Text to copy or paste"></textarea>
+  <div class="end"><button class="btn" id="dClose">Close</button><button class="btn" id="dLoad">Load this code</button><button class="btn primary" id="dCopy">Copy</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+/* EXAMPLES: edit or add cases here. Criteria are [name, weight 0-10, what a 5 means];
+   each option is [name, one score per criterion, in the same order]. */
+const EXAMPLES = {
+  waste:{q:"Which waste project should our office building fund first?",
+    note:"Illustrative case. Weights and scores are assumptions to replace with your own waste audit, quotes and staff feedback.",
+    c:[["Waste diverted",9,"5 = largest cut in landfill"],["Affordability",6,"5 = lowest total cost"],["Ease of rollout",5,"5 = no building changes"],["Occupant buy-in",4,"5 = little habit change"],["Speed to results",4,"5 = within 3 months"]],
+    o:[["Central sorting stations",3,4,5,4,5],["Food waste collection",5,3,3,3,4],["Reusable container scheme",3,2,2,3,3],["On-site food digester",4,1,2,4,2]]},
+  fleet:{q:"How should we cut emissions from our delivery fleet?",
+    note:"Illustrative case. Weights and scores are assumptions, not vendor or emissions data.",
+    c:[["Emissions cut",8,"5 = deepest reduction"],["Affordability",7,"5 = lowest 5-year cost"],["Service reliability",8,"5 = no delivery risk"],["Speed to deploy",4,"5 = within 6 months"]],
+    o:[["Route optimisation",2,5,4,5],["Electric vans",5,2,3,2],["Cargo bikes downtown",4,4,3,4],["Biofuel switch",3,3,5,4]]},
+  market:{q:"How should we enter a new country market?",
+    note:"Illustrative case. Weights and scores are assumptions.",
+    c:[["Revenue potential",8,"5 = largest 5-year upside"],["Capital needed",6,"5 = least capital"],["Control",5,"5 = full control of brand"],["Speed to market",6,"5 = within 6 months"],["Local know-how",5,"5 = strong from day one"]],
+    o:[["Local partnership",4,4,3,4,5],["Acquire a local firm",5,1,4,3,5],["Build our own office",4,2,5,1,2],["Export through distributors",2,5,2,5,3]]},
+  blank:{q:"",note:"",c:[["Criterion 1",5,""],["Criterion 2",5,""],["Criterion 3",5,""]],o:[["Option A",3,3,3],["Option B",3,3,3]]}
+};
+const $=i=>document.getElementById(i), KEY="decision-matrix-v1", EPS=1e-9;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const make=k=>{const e=EXAMPLES[k];return{q:e.q,note:e.note,sel:0,c:e.c.map(([n,w,d])=>({n,w,d})),o:e.o.map(([n,...s])=>({n,s}))}};
+const num=(v,a,b,d)=>v!==null&&v!==""&&Number.isFinite(+v)?Math.min(b,Math.max(a,Math.round(+v))):d;
+function normalize(x){
+  if(!x||!Array.isArray(x.c)||!Array.isArray(x.o)||x.c.length<2||x.o.length<2) throw 0;
+  const c=x.c.slice(0,10).map(k=>({n:String(k.n??""),w:num(k.w,0,10,5),d:String(k.d??"")}));
+  return{q:String(x.q??""),note:String(x.note??""),sel:num(x.sel,0,c.length-1,0),c,o:x.o.slice(0,8).map(o=>({n:String(o.n??""),s:c.map((_,j)=>num(o.s?.[j],1,5,3))}))};
+}
+let S; try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{S=make("waste")}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+
+/* ---------- the maths ---------- */
+const shares=()=>{const t=S.c.reduce((a,c)=>a+c.w,0);return S.c.map(c=>t?c.w/t:1/S.c.length)};
+const total=(s,p)=>s.reduce((a,v,j)=>a+v*p[j],0);
+const oName=i=>S.o[i].n.trim()||"Option "+(i+1), cName=j=>S.c[j].n.trim()||"Criterion "+(j+1);
+function analyse(){
+  const p=shares(), t=S.o.map(o=>total(o.s,p));
+  const rank=t.map((v,i)=>i).sort((a,b)=>t[b]-t[a]);
+  return{p,t,rank,win:rank[0],second:rank[1],gap:t[rank[0]]-t[rank[1]],tie:t[rank[0]]-t[rank[1]]<EPS};
+}
+// Score of each option as criterion j takes share x and the others keep their proportions
+function lines(j,p){
+  const rest=1-p[j], n=S.c.length-1;
+  return S.o.map(o=>{const r=o.s.reduce((a,v,k)=>k===j?a:a+v*(rest>EPS?p[k]/rest:1/n),0);return{a:r,b:o.s[j]}});
+}
+// Nearest shares, below and above today's, at which another option overtakes the leader
+function flips(j,A){
+  const L=lines(j,A.p),w=L[A.win],x0=A.p[j];let up=null,down=null;
+  if(A.tie) return{up,down};
+  L.forEach((l,i)=>{ if(i===A.win) return;
+    const d0=w.a-l.a,d1=w.b-l.b; if(Math.abs(d0-d1)<EPS) return;
+    const x=d0/(d0-d1); if(x<=EPS||x>=1-EPS) return;
+    if(x>x0&&(!up||x<up.x)) up={x,i}; if(x<x0&&(!down||x>down.x)) down={x,i};
+  });
+  return{up,down};
+}
+function nearest(A){
+  let b=null;S.c.forEach((_,j)=>{const f=flips(j,A);[f.up,f.down].forEach(h=>{if(h){const d=Math.abs(h.x-A.p[j]);if(!b||d<b.d)b={...h,j,d}}})});return b;
+}
+// Single scores where a one-point change would hand the win to another option
+function keyScores(A){
+  const out=new Set(); if(A.tie) return out;
+  S.o.forEach((o,i)=>o.s.forEach((v,j)=>[-1,1].forEach(d=>{
+    if(v+d<1||v+d>5) return; const t=[...A.t]; t[i]+=d*A.p[j];
+    if(t.some((x,k)=>k!==A.win&&x>t[A.win]+EPS)) out.add(i+"-"+j);
+  }))); return out;
+}
+const pct=x=>Math.round(x*100)+"%";
+function flipText(h,A){const lo=h.x<A.p[h.j];return `${oName(h.i)} takes the lead if the weight on ${cName(h.j)} ${lo?"falls below":"rises above"} ${(h.x*100).toFixed(0)}% (now ${pct(A.p[h.j])}).`}
+function strength(A,b){
+  if(A.tie) return"Tied"; if(!b) return"Holds at any weighting";
+  return b.d<=.1?"Close call":b.d<=.25?"Fairly stable":"Stable";
+}
+
+/* ---------- drawing ---------- */
+function drawInputs(){
+  $("question").value=S.q;
+  $("matrix").innerHTML=`<thead><tr><th class="name" scope="col">Criterion and weight</th>${S.o.map((o,i)=>`<th class="opt" scope="col"><textarea class="in" rows="2" data-o="${i}" aria-label="Option ${i+1} name">${esc(o.n)}</textarea>${S.o.length>2?`<button class="x" data-xo="${i}" aria-label="Remove ${esc(oName(i))}">Remove</button>`:""}</th>`).join("")}</tr></thead><tbody>`+
+  S.c.map((c,j)=>`<tr><th class="name" scope="row"><input class="in" data-c="${j}" value="${esc(c.n)}" aria-label="Criterion ${j+1} name"><input class="in note" data-d="${j}" value="${esc(c.d)}" placeholder="What does a 5 mean?" aria-label="What a 5 means for ${esc(cName(j))}">
+    <div class="w"><input type="range" min="0" max="10" value="${c.w}" data-w="${j}" aria-label="Weight of ${esc(cName(j))}"><output></output></div>${S.c.length>2?`<button class="x" data-xc="${j}" aria-label="Remove ${esc(cName(j))}">Remove</button>`:""}</th>
+    ${S.o.map((o,i)=>`<td><select class="score" data-s="${i}-${j}" aria-label="${esc(oName(i))}, ${esc(cName(j))}">${[1,2,3,4,5].map(v=>`<option${v===o.s[j]?" selected":""}>${v}</option>`).join("")}</select></td>`).join("")}</tr>`).join("")+"</tbody>";
+  $("addC").disabled=S.c.length>=10;$("addO").disabled=S.o.length>=8;
+}
+function draw(){
+  save(); const A=analyse(), b=nearest(A), keys=keyScores(A);
+  const tied=A.rank.filter(i=>A.t[A.win]-A.t[i]<EPS);
+  $("verdict").innerHTML=A.tie?`<p class="muted">Highest score</p><p class="pick">It's a tie</p><p>${tied.map(i=>esc(oName(i))).join(" and ")} score the same. Adjust a weight or check the scores to separate them.</p>`
+   :`<p class="muted">Highest score</p><p class="pick">${esc(oName(A.win))}</p><span class="badge">${strength(A,b)}</span><p>It leads ${esc(oName(A.second))} by ${A.gap<.05?"less than 0.1":A.gap.toFixed(1)} points out of 5. ${b?esc(flipText(b,A)):"No single change in weight puts another option ahead."}</p>`;
+  $("bars").innerHTML=A.rank.map(i=>`<div class="bar${tied.includes(i)?" win":""}"><div class="t"><span>${esc(oName(i))}</span><b>${A.t[i].toFixed(2)}</b></div><div class="track"><div class="fill" style="width:${A.t[i]/5*100}%"></div></div></div>`).join("")+`<p class="muted">Weighted average score, out of 5</p>`;
+  $("source").textContent=S.note;
+  document.querySelectorAll("[data-w]").forEach((e,j)=>e.nextElementSibling.textContent=pct(A.p[j]));
+  document.querySelectorAll(".score").forEach(e=>{const v=+e.value;e.style.background=`color-mix(in srgb,var(--accent) ${(v-1)*11}%,var(--card))`;e.classList.toggle("key",keys.has(e.dataset.s))});
+  $("keynote").textContent=A.tie?"":keys.size?`Check the ${keys.size===1?"outlined score":keys.size+" outlined scores"} first: changing ${keys.size===1?"it":"any one"} by a single point would change the winner.`:"No single score, changed by one point, would change the winner.";
+  const df=S.c.map((c,j)=>({j,v:(S.o[A.win].s[j]-S.o[A.second].s[j])*A.p[j]})).sort((a,b)=>b.v-a.v), m=Math.max(.01,...df.map(d=>Math.abs(d.v)));
+  $("whyT").textContent=A.tie?"Where the tied options differ":`Why ${oName(A.win)} leads`;
+  $("whyS").textContent=`Weighted points gained (right) or lost (left) by ${oName(A.win)} against ${oName(A.second)}.`;
+  $("why").innerHTML=df.map(d=>`<div class="dv"><span>${esc(cName(d.j))}</span><div class="ax"><i style="${d.v<0?"right":"left"}:50%;width:${Math.abs(d.v)/m*50}%;background:var(${d.v<0?"--warn":"--accent"});border-radius:${d.v<0?"4px 0 0 4px":"0 4px 4px 0"}"></i></div><b>${d.v>0?"+":d.v<0?"−":""}${Math.abs(d.v).toFixed(2)}</b></div>`).join("");
+  $("chips").innerHTML=S.c.map((c,j)=>`<button data-k="${j}" aria-pressed="${j===S.sel}">${esc(cName(j))}</button>`).join("");
+  drawChart(A);
+}
+let geo=null;
+function drawChart(A=analyse()){
+  const svg=$("chart"),W=svg.clientWidth,H=270; if(!W) return;
+  const j=S.sel,L=lines(j,A.p),f=flips(j,A),lab=Math.min(150,W*.32),l=24,r=W-lab,t=12,bt=H-40;
+  const X=x=>l+x*(r-l),Y=v=>bt-(v-1)/4*(bt-t),val=(q,x)=>q.a+(q.b-q.a)*x;
+  const ch=new Set([f.up?.i,f.down?.i]);
+  const col=i=>i===A.win?"--accent":ch.has(i)?"--warn":"--quiet";
+  const parts=[f.down&&`${oName(f.down.i)} leads below ${pct(f.down.x)}`,f.up&&`${oName(f.up.i)} leads above ${pct(f.up.x)}`].filter(Boolean);
+  $("flip").textContent=A.tie?"The top options are tied at today's weights.":parts.length?`${parts.join("; ")}. Today's weight is ${pct(A.p[j])}.`:`${oName(A.win)} leads whatever weight you give ${cName(j)}.`;
+  const max=Math.max(6,Math.floor((lab-12)/6.9)),cut=s=>s.length>max?s.slice(0,max-1)+"…":s;
+  const ends=L.map((q,i)=>({i,y:Y(q.b)})).sort((a,b)=>a.y-b.y);
+  ends.forEach((e,k)=>{if(k)e.y=Math.max(e.y,ends[k-1].y+17)});
+  let lim=bt+4;for(let k=ends.length-1;k>=0;k--){ends[k].y=Math.min(ends[k].y,lim);lim=ends[k].y-17}
+  const order=S.o.map((_,i)=>i).sort((a,b)=>(a===A.win?2:ch.has(a)?1:0)-(b===A.win?2:ch.has(b)?1:0));
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.setAttribute("aria-label",$("flip").textContent);
+  svg.innerHTML=[1,2,3,4,5].map(v=>`<line x1="${l}" x2="${r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join("")
+   +[0,.5,1].map(x=>`<text x="${X(x)}" y="${bt+18}" text-anchor="middle">${pct(x)}</text>`).join("")+`<text x="${(l+r)/2}" y="${H-4}" text-anchor="middle">Weight on this criterion</text>`
+   +`<line x1="${X(A.p[j])}" x2="${X(A.p[j])}" y1="${t}" y2="${bt}" stroke="var(--fg)" stroke-dasharray="3 4"/>`
+   +order.map(i=>`<line x1="${X(0)}" y1="${Y(L[i].a)}" x2="${X(1)}" y2="${Y(L[i].b)}" stroke="var(${col(i)})" stroke-width="${i===A.win?3:2}" stroke-linecap="round"/>`).join("")
+   +[f.up,f.down].filter(Boolean).map(h=>`<circle cx="${X(h.x)}" cy="${Y(val(L[h.i],h.x))}" r="6" fill="var(--warn)" stroke="var(--card)" stroke-width="2"/>`).join("")
+   +ends.map(e=>`<text x="${r+10}" y="${e.y+4}" style="${e.i===A.win?"fill:var(--fg);font-weight:700":ch.has(e.i)?"fill:var(--fg)":""}">${esc(cut(oName(e.i)))}</text>`).join("")
+   +`<line id="hair" y1="${t}" y2="${bt}" stroke="var(--muted)" visibility="hidden"/>`;
+  geo={l,r,L,X,val,W};
+}
+const hide=()=>{$("tip").style.display="none";$("hair")?.setAttribute("visibility","hidden")};
+$("chart").addEventListener("pointermove",e=>{
+  if(!geo) return; const x=(e.clientX-$("chart").getBoundingClientRect().left-geo.l)/(geo.r-geo.l); if(x<0||x>1) return hide();
+  const h=$("hair"),px=geo.X(x);h.setAttribute("x1",px);h.setAttribute("x2",px);h.setAttribute("visibility","visible");
+  const tp=$("tip");tp.style.display="block";tp.style.left=Math.max(0,px>geo.W/2?px-212:Math.min(px+12,geo.W-200))+"px";
+  tp.innerHTML=`<b>Weight ${pct(x)}</b>`+geo.L.map((q,i)=>[geo.val(q,x),i]).sort((a,b)=>b[0]-a[0]).map(([v,i])=>`<div><span>${esc(oName(i))}</span><b>${v.toFixed(2)}</b></div>`).join("");
+});
+$("chart").addEventListener("pointerleave",hide);
+const ro=new ResizeObserver(()=>drawChart());ro.observe($("chart"));
+
+/* ---------- editing ---------- */
+let tt;
+function toast(m,undo){const e=$("toast");e.textContent=m;if(undo){const b=document.createElement("button");b.textContent="Undo";b.onclick=()=>{S=undo;all();e.style.display="none"};e.append(b)}
+  e.style.display="flex";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",undo?7000:2200)}
+const all=()=>{drawInputs();draw()};
+function change(fn,msg){const old=JSON.parse(JSON.stringify(S));fn();S.sel=Math.min(S.sel,S.c.length-1);all();if(msg)toast(msg,old)}
+$("question").addEventListener("input",e=>{S.q=e.target.value;save()});
+$("matrix").addEventListener("input",e=>{const d=e.target.dataset,v=e.target.value;
+  if(d.o)S.o[d.o].n=v;else if(d.c)S.c[d.c].n=v;else if(d.d)S.c[d.d].d=v;else if(d.w)S.c[d.w].w=+v;else if(d.s){const[i,j]=d.s.split("-");S.o[i].s[j]=+v}draw()});
+$("matrix").addEventListener("click",e=>{const d=e.target.dataset;
+  if(d.xo)change(()=>S.o.splice(+d.xo,1),"Option removed");
+  if(d.xc)change(()=>{S.c.splice(+d.xc,1);S.o.forEach(o=>o.s.splice(+d.xc,1))},"Criterion removed")});
+$("addC").onclick=()=>change(()=>{S.c.push({n:"New criterion",w:5,d:""});S.o.forEach(o=>o.s.push(3))});
+$("addO").onclick=()=>change(()=>S.o.push({n:"New option",s:S.c.map(()=>3)}));
+$("chips").addEventListener("click",e=>{const k=e.target.dataset.k;if(k!==undefined){S.sel=+k;draw();$("chips").children[k].focus()}});
+$("example").addEventListener("change",e=>{const k=e.target.value;e.target.value="";if(k)change(()=>S=make(k),"Loaded")});
+
+/* ---------- summary, save and load ---------- */
+function summary(){
+  const A=analyse(),b=nearest(A),k=[...keyScores(A)].map(x=>x.split("-").map(Number));
+  return[S.q||"Decision","",A.tie?"Result: tie at the top":`Highest score: ${oName(A.win)} (${A.t[A.win].toFixed(2)} out of 5)`,"","Ranking",...A.rank.map((i,n)=>`${n+1}. ${oName(i)}: ${A.t[i].toFixed(2)}`),"","Weights",...S.c.map((c,j)=>`- ${cName(j)}: ${pct(A.p[j])}${c.d?` (${c.d})`:""}`),"",
+  ...(A.tie?[]:[`How firm is this? ${strength(A,b)}`,b?flipText(b,A):"No single change in weight puts another option ahead.",...(k.length?["","Scores to check first (one point changes the winner)",...k.map(([i,j])=>`- ${oName(i)}, ${cName(j)}: ${S.o[i].s[j]}`)]:[])]),...(S.note?["",S.note]:[])].join("\n");
+}
+function open(t,s,x,load){$("dT").textContent=t;$("dS").textContent=s;$("dText").value=x;$("dLoad").hidden=!load;$("dLoad").style.display=load?"":"none";$("dlg").showModal()}
+$("btnSummary").onclick=()=>open("Summary","Copy this into a memo, email or slide.",summary());
+$("btnSave").onclick=()=>open("Save / Load","Your work saves in this browser. To move or share it, copy this code, then paste it here on another device.",JSON.stringify(S),true);
+$("dClose").onclick=()=>$("dlg").close();
+$("dLoad").onclick=()=>{try{const n=normalize(JSON.parse($("dText").value));$("dlg").close();change(()=>S=n,"Loaded")}catch{$("dS").textContent="That code couldn't be read. Check it was copied in full."}};
+$("dCopy").onclick=()=>(navigator.clipboard?navigator.clipboard.writeText($("dText").value):Promise.reject()).then(()=>$("dCopy").textContent="Copied").catch(()=>{$("dText").select();$("dS").textContent="Select all and copy it yourself."}).finally(()=>setTimeout(()=>$("dCopy").textContent="Copy",1800));
+all();
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?.(d=>{try{S=normalize(d);all()}catch{}});
+}
+</script>
+</body>
+</html>
