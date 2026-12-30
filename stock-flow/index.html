@@ -178,7 +178,7 @@ details p { margin: 8px 0 0; max-width: 70ch; }
       </section>
     </div>
   </div>
-  <p class="note">Simplified models built for teaching. They show how stocks and flows behave, not precise forecasts.</p>
+  <p class="note">Simplified models built for teaching. They show how stocks and flows behave, not precise forecasts. Your settings, names and predictions save in this browser.</p>
 </div>
 
 <script>
@@ -325,6 +325,32 @@ const SCENARIOS = [
 const store = {};
 SCENARIOS.forEach(s => { store[s.id] = { p: Object.fromEntries(s.params.map(x => [x.id, x.value])), pred: null }; });
 let sc = SCENARIOS[1];
+
+// ---------- autosave (this browser only) ----------
+const LS_KEY = "stock-flow-v1", NAMES = ["stock", "unit", "timeUnit", "inName", "outName"];
+const own = SCENARIOS.find(s => s.custom);
+function save() {
+  try {
+    const custom = Object.fromEntries([...NAMES, "outMode"].map(k => [k, own[k]]));
+    localStorage.setItem(LS_KEY, JSON.stringify({ current: sc.id, store, custom }));
+  } catch (e) { /* storage blocked or full: keep working without it */ }
+}
+function restore() {
+  let d; try { d = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) { return; }
+  if (!d || typeof d !== "object") return;
+  SCENARIOS.forEach(s => {
+    const from = d.store?.[s.id]; if (!from) return;
+    s.params.forEach(x => { const v = from.p?.[x.id]; if (Number.isFinite(v)) store[s.id].p[x.id] = clamp(v, x.min, x.max); });
+    if (Array.isArray(from.pred) && from.pred.length === s.horizon + 1) store[s.id].pred = from.pred.map(v => Number.isFinite(v) ? v : null);
+  });
+  NAMES.forEach(k => { const v = d.custom?.[k]; if (typeof v === "string" && v) own[k] = v.slice(0, 40); });
+  if (["const", "pct"].includes(d.custom?.outMode)) own.outMode = d.custom.outMode;
+  sc = SCENARIOS.find(s => s.id === d.current) || sc;
+}
+restore();
+// Runs after each control's own handler, so it always stores the new state
+["input", "change", "click", "pointerup"].forEach(n => document.addEventListener(n, save));
+window.addEventListener("pagehide", save);
 let traj = null, tf = 0, playing = false, predicting = false, dirty = true, dashOff = 0;
 const DUR = 10; // seconds for a full run at normal speed
 const $ = id => document.getElementById(id);
@@ -424,7 +450,7 @@ function buildCustom() {
   box.hidden = !sc.custom;
   if (!sc.custom) { box.innerHTML = ""; return; }
   const fields = [["stock", "Stock name"], ["unit", "Unit"], ["timeUnit", "Time period"], ["inName", "Inflow name"], ["outName", "Outflow name"]];
-  box.innerHTML = fields.map(([k, l]) => `<label for="cf_${k}">${l}<input id="cf_${k}" type="text" value="${sc[k]}" maxlength="40"></label>`).join("") +
+  box.innerHTML = fields.map(([k, l]) => `<label for="cf_${k}">${l}<input id="cf_${k}" type="text" value="${sc[k].replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" maxlength="40"></label>`).join("") +
     `<label for="cf_mode">Outflow is<select id="cf_mode"><option value="const">A fixed amount per period</option><option value="pct">A share of the stock</option></select></label>`;
   fields.forEach(([k]) => $("cf_" + k).addEventListener("input", e => { sc[k] = e.target.value || "–"; buildParams(); updateLabels(); dirty = true; }));
   const m = $("cf_mode"); m.value = sc.outMode;
