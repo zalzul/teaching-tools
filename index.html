@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strategy Toolkit: Tools for Systems Thinking &amp; Strategy</title>
-<meta name="description" content="Five interactive tools for working through complex problems, from finding the root cause to choosing what to do.">
+<meta name="description" content="Six interactive tools for working through complex problems, from finding the root cause to choosing what to do.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -44,7 +44,7 @@
 <main>
   <div class="eyebrow">Strategy toolkit</div>
   <h1>Tools for Systems Thinking &amp; Strategy</h1>
-  <p class="intro">Five interactive tools for working through complex problems, from finding the root cause to choosing what to do. I designed them for strategists and for the sustainability class I teach, and built them with AI.</p>
+  <p class="intro">Six interactive tools for working through complex problems, from finding the root cause to choosing what to do. I designed them for strategists and for the sustainability class I teach, and built them with AI.</p>
   <p class="intro">Try any of them in your browser, with no sign-up. Your work saves in your own browser on this device.</p>
   <p class="by">By <strong>Faizal Zulkefli</strong><a href="https://www.linkedin.com/in/faizal-zulkefli-4ba1481b5" rel="me noopener">LinkedIn profile →</a></p>
 
@@ -77,9 +77,13 @@ const TOOLS = [
   { folder:"decision-matrix", title:"Decision Matrix Builder", icon:"matrix",
     ask:"Which option should we choose?",
     desc:"Weigh criteria, score options and see what would change the answer.", soon:false },
+  { folder:"scenario-planner", title:"Scenario Planner", icon:"scenario",
+    ask:"Will this still work if the future changes?",
+    desc:"Test options against four possible futures and spot the early signs to watch.", soon:false },
 ];
 
 const ICONS = {
+  scenario:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h5M8 12c5 0 4-7 9-7h3M8 12c5 0 4 7 9 7h3M8 12h12" /></svg>`,
   matrix:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/><path d="M12.5 15l2 2 3.5-4"/></svg>`,
   sankey:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h4c5 0 5 6 10 6h4"/><path d="M3 12h4c5 0 5 6 10 6h4" opacity=".6"/><path d="M3 18h4"/></svg>`,
   stock:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="7" width="8" height="10" rx="1.5"/><path d="M2 12h6M16 12h6"/><path d="M5 9l3 3-3 3M19 9l3 3-3 3"/></svg>`,

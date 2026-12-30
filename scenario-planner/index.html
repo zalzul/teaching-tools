@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario Planner</title>
+<meta name="claude:search" content="A two-by-two scenario planner. Name two big uncertainties, describe the four futures they create, then score each option in every future to find the safest choice, where it struggles and which early signs to watch. Includes sample cases on office waste, delivery fleets and market entry. Also known as a scenario matrix or strategy stress test.">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f8fa,#0e151b);--card:light-dark(#fff,#16212a);--fg:light-dark(#14232e,#e4edf2);
+  --muted:light-dark(#5b6b77,#93a5b2);--line:light-dark(#d9e1e7,#2a3a46);
+  --accent:light-dark(#0f6e8c,#5cc0de);--accent-soft:light-dark(#e1f1f6,#163543);--on:light-dark(#fff,#062330);
+  --warn:light-dark(#b4531a,#f0a36b);--quiet:light-dark(#a9b7c1,#51636f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}h2{font-size:20px;line-height:1.25}
+.muted{color:var(--muted);font-size:14px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px}
+.top{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.brand{font-weight:700;font-size:16px;margin-right:auto}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+main{max-width:1240px;margin:auto;padding:20px 16px 48px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+</style>
+</head>
+<body>
+<header><div class="top">
+  <h1 class="brand">Scenario Planner</h1>
+  <div class="tools">
+    <select id="example" class="btn" aria-label="Load an example">
+      <option value="">Load example…</option><option value="waste">Office waste</option>
+      <option value="fleet">Delivery fleet</option><option value="market">Market entry</option><option value="blank">Start blank</option>
+    </select>
+    <button class="btn" id="btnSave">Save / Load</button>
+    <button class="btn primary" id="btnSummary">Summary</button>
+  </div>
+</div></header>
+<main>
+<style>
+#question{width:100%;border:0;border-bottom:2px solid var(--line);background:none;font-size:clamp(21px,3.4vw,30px);font-weight:700;line-height:1.2;padding:4px 0 8px;resize:none;field-sizing:content}
+#question:focus{outline:0;border-color:var(--accent)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;margin-top:16px}
+.pick{font-size:clamp(26px,4vw,38px);line-height:1.1;font-weight:750;color:var(--accent);margin:4px 0 10px;overflow-wrap:anywhere}
+#verdict p+p{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.chips button{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 13px;min-height:44px;font-size:14px;cursor:pointer;text-align:left}
+.chips button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.map{display:grid;grid-template-columns:22px repeat(2,minmax(0,1fr));gap:6px}
+.map .y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:13px;color:var(--muted);line-height:1.2;overflow-wrap:anywhere}
+.map .x{text-align:center;font-size:13px;color:var(--muted);line-height:1.3}
+.map .axis{grid-column:2/4;text-align:center;font-size:14px;font-weight:650}
+.q{border:2px solid transparent;border-radius:10px;padding:12px;min-height:128px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+.q[aria-pressed=true]{border-color:var(--fg)}
+.q b{line-height:1.2}.q .n{font-size:32px;font-weight:750;line-height:1;margin-top:auto}.q small{font-size:13px;line-height:1.3}
+@media(max-width:800px){.hero,.two{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+<section class="card">
+  <textarea id="question" rows="1" aria-label="Decision to test" placeholder="What decision are you testing?"></textarea>
+  <div class="hero">
+    <div><div id="verdict" aria-live="polite"></div><p class="muted" id="source" style="margin-top:14px"></p></div>
+    <div><p class="muted">Pick an option to see how it does in each future. 1 is poor and 5 is excellent.</p>
+      <div class="chips" id="chips"></div><div class="map" id="map"></div></div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.f{display:block;margin-top:12px;font-size:14px;font-weight:600}
+.f input,.f textarea{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 10px;font-size:16px;font-weight:400;min-height:44px;resize:vertical;field-sizing:content}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+fieldset{border:0;padding:0;margin:16px 0 0}legend{font-weight:700;padding:0}
+</style>
+<div class="two">
+  <section class="card"><h2>Two big uncertainties</h2><p class="muted">Choose things that matter a lot, that you can't control, and that could go either way.</p><div id="axes"></div></section>
+  <section class="card"><h2>Describe this future</h2><p class="muted" id="fWhen"></p><div id="future"></div></section>
+</div>
+
+<style>
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:separate;border-spacing:0;width:100%}
+th,td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+thead th{font-size:14px;line-height:1.25;min-width:104px}
+th.name{position:sticky;left:0;background:var(--card);text-align:left;min-width:220px;padding-left:0;z-index:1}
+.in{width:100%;border:1px solid transparent;border-radius:6px;background:none;padding:6px;font-weight:600;font-size:16px;min-height:44px;resize:none;field-sizing:content}.in:hover{border-color:var(--line)}
+.x-btn{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;min-height:32px;padding:4px 6px}.x-btn:hover{color:var(--warn)}
+.score{width:64px;height:44px;border:1px solid var(--line);border-radius:8px;text-align:center;text-align-last:center;font-weight:650;cursor:pointer}
+.adds{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.swipe{display:none}
+@media(max-width:600px){th.name{min-width:126px;width:126px}thead th{min-width:84px}.score{width:56px}.swipe{display:block;font-weight:600;margin-top:6px}}
+</style>
+<section class="card">
+  <h2>Score every option in every future</h2>
+  <p class="muted">Imagine that future has arrived. How well would each option work? 1 is poor and 5 is excellent.</p>
+  <p class="muted swipe">Swipe the table sideways to see every future.</p>
+  <div class="scroll"><table id="table"></table></div>
+  <div class="adds"><button class="btn" id="addO">Add option</button><button class="btn" id="fromDM" hidden>Use my Decision Matrix options</button></div>
+</section>
+
+<style>
+.rg{margin-top:16px}.rg .t{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}.rg.win .t span{font-weight:700}
+.rg .ax{position:relative;height:22px;margin:0 8px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
+.rg i{position:absolute;top:7px;height:8px;border-radius:4px;background:var(--quiet)}.rg.win i{background:var(--accent)}
+.rg u{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--fg);border:2px solid var(--card)}
+.scale{display:flex;justify-content:space-between;margin:6px 3px 0;font-size:13px;color:var(--muted)}
+.step{padding:14px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0;padding-bottom:0}
+.step h3{margin:0 0 4px;font-size:16px}
+</style>
+<div class="two">
+  <section class="card"><h2>How far could each option fall?</h2><p class="muted">Each bar runs from an option's worst future to its best. The dot is its average.</p><div id="ranges"></div></section>
+  <section class="card"><h2>What to do now, and what to watch</h2><div id="plan"></div></section>
+</div>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);width:min(680px,calc(100vw - 32px));padding:18px}
+dialog::backdrop{background:#050f168c}
+dialog textarea{width:100%;height:46vh;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px;font-size:16px}
+.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;gap:14px;z-index:9;white-space:nowrap}
+#toast button{border:0;background:none;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+<dialog id="dlg"><h2 id="dT"></h2><p class="muted" id="dS"></p><textarea id="dText" aria-label="Text to copy or paste"></textarea>
+  <div class="end"><button class="btn" id="dClose">Close</button><button class="btn" id="dLoad">Load this code</button><button class="btn primary" id="dCopy">Copy</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+/* EXAMPLES: edit or add cases here.
+   x and y are the two uncertainties: [name, low end, high end].
+   f lists the futures as [name, story, early signs] in this order:
+   0 = y high, x low   1 = y high, x high   2 = y low, x low   3 = y low, x high
+   o lists the options as [name, score in future 0, 1, 2, 3]. */
+const EXAMPLES={
+ waste:{q:"Which waste project still works if the future changes?",note:"Illustrative case. Scores are assumptions to replace with your own waste audit, quotes and staff feedback.",
+  x:["Office occupancy","Mostly remote","Full office"],y:["Landfill fees","Stay flat","Rise sharply"],
+  f:[["Costly and quiet","Fewer people create less waste, but each bag costs far more to throw away.","Fee increases announced; badge data stays low"],
+     ["Pressure cooker","A full building produces more food waste just as disposal gets expensive.","Fee increases announced; canteen sales climb"],
+     ["Slow burn","Little waste and cheap disposal make it hard to justify big spending.","No fee review planned; floors being sublet"],
+     ["Busy as usual","The building is full, but landfill is still the cheap default.","Return-to-office policy; hauler renews at the same rate"]],
+  o:[["Central sorting stations",4,3,4,4],["Food waste collection",3,5,2,4],["Reusable container scheme",2,4,2,3],["On-site food digester",1,5,1,2]]},
+ fleet:{q:"Which fleet plan holds up over the next five years?",note:"Illustrative case. Scores are assumptions, not vendor or emissions data.",
+  x:["Charging network","Stays patchy","Expands quickly"],y:["Fuel prices","Stay low","Climb steeply"],
+  f:[["Stuck at the pump","Fuel is expensive, but there are few places to charge.","Fuel surcharges rise; charger permits stall"],["Electric tipping point","Going electric is both easier and cheaper to run.","Depot chargers approved; rivals order electric vans"],["Business as usual","There's little pressure or support to change.","Fuel contracts renew flat; charger funding is cut"],["Ready but not rushed","Charging is easy, but fuel is still cheap.","New public chargers; stable fuel prices"]],
+  o:[["Route optimisation",4,3,3,3],["Switch fully to electric vans",2,5,1,3],["Mixed fleet, phased switch",3,4,3,4],["Biofuel switch",4,2,2,2]]},
+ market:{q:"Which market entry route survives a bumpy start?",note:"Illustrative case. Scores are assumptions.",
+  x:["Customer demand","Grows slowly","Takes off"],y:["Local regulation","Stays open","Tightens"],
+  f:[["Closed door","Rules favour local firms and customers are slow to arrive.","New ownership rules drafted; weak pilot sales"],["Locals only","Demand is strong, but foreign firms face limits.","Licences slow down; waiting lists grow"],["Patience game","Entry is easy, but sales take years to build.","Simple licensing; low repeat orders"],["Gold rush","It's open and growing, so speed wins.","Rivals enter; orders beat forecast"]],
+  o:[["Local partnership",3,4,3,4],["Acquire a local firm",2,5,2,4],["Build our own office",1,1,2,5],["Export through distributors",3,2,4,3]]},
+ blank:{q:"",note:"",x:["Uncertainty 1","Low","High"],y:["Uncertainty 2","Low","High"],f:[["Future A","",""],["Future B","",""],["Future C","",""],["Future D","",""]],o:[["Option 1",3,3,3,3],["Option 2",3,3,3,3]]}
+};
+const $=i=>document.getElementById(i),KEY="scenario-planner-v1",EPS=1e-9,FK=["n","d","w"];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const num=(v,a,b,d)=>v!==null&&v!==""&&Number.isFinite(+v)?Math.min(b,Math.max(a,Math.round(+v))):d;
+const make=k=>{const e=EXAMPLES[k];return normalize({q:e.q,note:e.note,x:e.x,y:e.y,f:e.f.map(([n,d,w])=>({n,d,w})),o:e.o.map(([n,...s])=>({n,s})),fut:1,opt:null})};
+function normalize(v){
+  if(!v||!Array.isArray(v.o)||v.o.length<2||!Array.isArray(v.f)||v.f.length!==4||!Array.isArray(v.x)||!Array.isArray(v.y)) throw 0;
+  const t=a=>[0,1,2].map(i=>String(a[i]??"")),o=v.o.slice(0,8).map(o=>({n:String(o?.n??""),s:[0,1,2,3].map(j=>num(o?.s?.[j],1,5,3))}));
+  return{q:String(v.q??""),note:String(v.note??""),x:t(v.x),y:t(v.y),f:v.f.map(f=>({n:String(f?.n??""),d:String(f?.d??""),w:String(f?.w??"")})),o,fut:num(v.fut,0,3,1),opt:v.opt==null?null:num(v.opt,0,o.length-1,0)};
+}
+let S;try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch{S=make("waste")}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const oN=i=>S.o[i].n.trim()||"Option "+(i+1),fN=j=>S.f[j].n.trim()||"Future "+(j+1);
+const ends=j=>[S.y[j<2?2:1],S.x[j%2?2:1]];
+const where=j=>{const[a,b]=ends(j);return`${S.y[0]||"Uncertainty 2"}: ${a||"?"}. ${S.x[0]||"Uncertainty 1"}: ${b||"?"}.`};
+const and=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
+
+/* The safest option has the best worst case. A higher average breaks a tie. */
+function analyse(){
+  const r=S.o.map((o,i)=>({i,lo:Math.min(...o.s),hi:Math.max(...o.s),av:o.s.reduce((a,b)=>a+b)/4}));
+  const rank=[...r].sort((a,b)=>b.lo-a.lo||b.av-a.av),top=rank[0],tied=rank.filter(k=>k.lo===top.lo&&Math.abs(k.av-top.av)<EPS);
+  const bestAv=Math.max(...r.map(k=>k.av)),avs=r.filter(k=>bestAv-k.av<EPS);
+  const best=[0,1,2,3].map(j=>{const m=Math.max(...S.o.map(o=>o.s[j]));return{m,who:S.o.map((o,i)=>i).filter(i=>S.o[i].s[j]===m)}});
+  return{r,rank,top,tied,bestAv,avs,best};
+}
+const drops=k=>S.f.map((_,j)=>j).filter(j=>S.o[k.i].s[j]===k.lo).map(fN);
+function reason(A){
+  const t=A.top;if(A.tied.length>1)return`${and(A.tied.map(k=>oN(k.i)))} have the same worst case and the same average. Check the scores to separate them.`;
+  const flat=t.lo===t.hi?`It scores ${t.lo} out of 5 in all four futures`:`Its lowest score in any future is ${t.lo} out of 5`;
+  const av=A.avs.some(k=>k.i===t.i)?`${A.avs.length>1?"it also shares":"it also has"} the best average, at ${t.av.toFixed(2)}.`:null;
+  if(av)return`${flat}, and ${av}`;
+  const b=A.avs[0];return`${flat}. ${oN(b.i)} has a higher average (${b.av.toFixed(2)} against ${t.av.toFixed(2)}) but drops to ${b.lo} in ${and(drops(b))}.`;
+}
+function plan(A){
+  if(A.tied.length>1)return[{h:"Separate the leading options",p:reason(A)}];
+  const t=A.top.i,out=[{h:`Start with ${oN(t)}`,p:"It has the best worst case, so it holds up best if things turn out badly."}];
+  const gaps=[0,1,2,3].map(j=>({j,g:A.best[j].m-S.o[t].s[j]})).filter(k=>k.g>0).sort((a,b)=>b.g-a.g);
+  gaps.forEach(({j})=>{const w=A.best[j].who;out.push({h:`Be ready for ${fN(j)}`,p:`${and(w.map(oN))} would do better there (${A.best[j].m} against ${S.o[t].s[j]}).${S.f[j].w.trim()?` Watch for: ${S.f[j].w.trim().replace(/[.]$/,"")}.`:" Add early signs for this future so you know when to act."}`})});
+  if(!gaps.length)out.push({h:"No backup needed on these scores",p:"Nothing beats it in any of the four futures. Ask someone to challenge the scores before you rely on that."});
+  return out;
+}
+const shade=v=>`color-mix(in srgb,var(--accent) ${6+(v-1)*10}%,var(--card))`;
+
+function drawInputs(){
+  $("question").value=S.q;
+  $("axes").innerHTML=[["x","Across the map"],["y","Up the map"]].map(([k,l])=>`<fieldset><legend>${l}</legend><label class="f">Uncertainty<input id="${k}0" data-ax="${k}0" value="${esc(S[k][0])}"></label><div class="pair"><label class="f">Low end<input id="${k}1" data-ax="${k}1" value="${esc(S[k][1])}"></label><label class="f">High end<input id="${k}2" data-ax="${k}2" value="${esc(S[k][2])}"></label></div></fieldset>`).join("");
+  $("table").innerHTML=`<thead><tr><th class="name" scope="col">Option</th>${S.f.map((_,j)=>`<th scope="col" data-fh="${j}"></th>`).join("")}</tr></thead><tbody>${S.o.map((o,i)=>`<tr><th class="name" scope="row"><textarea class="in" rows="1" data-o="${i}" aria-label="Option ${i+1} name">${esc(o.n)}</textarea>${S.o.length>2?`<button class="x-btn" data-xo="${i}" aria-label="Remove ${esc(oN(i))}">Remove</button>`:""}</th>${o.s.map((v,j)=>`<td><select class="score" data-s="${i}-${j}" aria-label="${esc(oN(i))} in ${esc(fN(j))}">${[1,2,3,4,5].map(n=>`<option${n===v?" selected":""}>${n}</option>`).join("")}</select></td>`).join("")}</tr>`).join("")}</tbody>`;
+  $("addO").disabled=S.o.length>=8;drawFuture();
+}
+function drawFuture(){
+  const f=S.f[S.fut];
+  $("future").innerHTML=`<label class="f">Name<input id="fn" data-f="0" value="${esc(f.n)}"></label><label class="f">What is it like?<textarea id="fd" rows="2" data-f="1">${esc(f.d)}</textarea></label><label class="f">Early signs it's coming<textarea id="fw" rows="2" data-f="2" placeholder="What would you notice first?">${esc(f.w)}</textarea></label>`;
+}
+function draw(){
+  save();const A=analyse(),tie=A.tied.length>1,sel=S.opt??A.top.i;
+  $("verdict").innerHTML=`<p class="muted">Safest choice across four futures</p><p class="pick">${tie?"It's a tie":esc(oN(A.top.i))}</p><p>${esc(reason(A))}</p>`;
+  $("source").textContent=S.note;
+  $("chips").innerHTML=S.o.map((_,i)=>`<button data-k="${i}" aria-pressed="${i===sel}">${esc(oN(i))}</button>`).join("");
+  const cell=j=>{const v=S.o[sel].s[j],b=A.best[j];return`<button class="q" data-q="${j}" aria-pressed="${j===S.fut}" style="background:${shade(v)}"><b>${esc(fN(j))}</b><span class="n">${v}</span><small>${b.who.includes(sel)?(b.who.length>1?"Joint best here":"Best option here"):`Best: ${esc(and(b.who.map(oN)))} (${b.m})`}</small></button>`};
+  $("map").innerHTML=`<span class="y">${esc(S.y[2])}</span>${cell(0)}${cell(1)}<span class="y">${esc(S.y[1])}</span>${cell(2)}${cell(3)}<span></span><span class="x">${esc(S.x[1])}</span><span class="x">${esc(S.x[2])}</span><span class="axis">Across: ${esc(S.x[0])}. Up: ${esc(S.y[0])}.</span>`;
+  $("fWhen").textContent=`Tap a square on the map to switch. ${where(S.fut)}`;
+  document.querySelectorAll("[data-fh]").forEach((e,j)=>e.textContent=fN(j));
+  document.querySelectorAll(".score").forEach(e=>e.style.background=shade(+e.value));
+  const P=v=>(v-1)/4*100;
+  $("ranges").innerHTML=A.rank.map(k=>`<div class="rg${A.tied.includes(k)?" win":""}"><div class="t"><span>${esc(oN(k.i))}</span><span class="muted">${k.lo===k.hi?`always ${k.lo}`:`${k.lo} to ${k.hi}`}, average ${k.av.toFixed(2)}</span></div><div class="ax"><i style="left:calc(${P(k.lo)}% - 4px);width:calc(${P(k.hi)-P(k.lo)}% + 8px)"></i><u style="left:${P(k.av)}%"></u></div></div>`).join("")+`<div class="scale">${[1,2,3,4,5].map(n=>`<span>${n}</span>`).join("")}</div>`;
+  $("plan").innerHTML=plan(A).map(p=>`<div class="step"><h3>${esc(p.h)}</h3><p>${esc(p.p)}</p></div>`).join("");
+}
+
+/* ---------- editing ---------- */
+let tt;
+function toast(m,undo){const e=$("toast");e.textContent=m;if(undo){const b=document.createElement("button");b.textContent="Undo";b.onclick=()=>{S=undo;all();e.style.display="none"};e.append(b)}
+  e.style.display="flex";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",undo?7000:2200)}
+const all=()=>{drawInputs();draw()};
+function change(fn,msg){const old=JSON.parse(JSON.stringify(S));fn();all();if(msg)toast(msg,old)}
+$("question").addEventListener("input",e=>{S.q=e.target.value;save()});
+$("axes").addEventListener("input",e=>{const k=e.target.dataset.ax;S[k[0]][+k[1]]=e.target.value;draw()});
+$("future").addEventListener("input",e=>{S.f[S.fut][FK[e.target.dataset.f]]=e.target.value;draw()});
+$("table").addEventListener("input",e=>{const d=e.target.dataset;if(d.o)S.o[d.o].n=e.target.value;else if(d.s){const[i,j]=d.s.split("-");S.o[i].s[j]=+e.target.value}draw()});
+$("table").addEventListener("click",e=>{const i=e.target.dataset.xo;if(i!==undefined)change(()=>{S.o.splice(+i,1);S.opt=null},"Option removed")});
+$("chips").addEventListener("click",e=>{const k=e.target.dataset.k;if(k!==undefined){S.opt=+k;draw();$("chips").children[k].focus({preventScroll:true})}});
+$("map").addEventListener("click",e=>{const b=e.target.closest(".q");if(b){S.fut=+b.dataset.q;drawFuture();draw();document.querySelector(`[data-q="${S.fut}"]`).focus({preventScroll:true})}});
+$("addO").onclick=()=>change(()=>S.o.push({n:"New option",s:[3,3,3,3]}));
+$("example").addEventListener("change",e=>{const k=e.target.value;e.target.value="";if(k)change(()=>S=make(k),"Loaded")});
+/* Options saved by the Decision Matrix Builder on the same site can be reused here */
+const dm=()=>{try{const d=JSON.parse(localStorage.getItem("decision-matrix-v1")),o=d.o.map(k=>String(k.n??"").trim()).filter(Boolean).slice(0,8);return o.length>1?{q:String(d.q??""),o}:null}catch{return null}};
+$("fromDM").hidden=!dm();
+$("fromDM").onclick=()=>{const d=dm();if(d)change(()=>{S.o=d.o.map(n=>S.o.find(k=>k.n.trim()===n)||{n,s:[3,3,3,3]});if(d.q)S.q=d.q;S.opt=null},"Options added. New ones start at 3.")};
+
+/* ---------- summary, save and load ---------- */
+function summary(){
+  const A=analyse();
+  return[S.q||"Decision","",A.tied.length>1?"Safest choice: tie":`Safest choice: ${oN(A.top.i)}`,reason(A),"","The four futures",...S.f.map((f,j)=>`- ${fN(j)} (${where(j).replace(/[.]$/,"")})${f.d?`: ${f.d}`:""}`),"","Scores by future",...A.rank.map(k=>`- ${oN(k.i)}: ${S.o[k.i].s.map((v,j)=>`${fN(j)} ${v}`).join(", ")}. Worst ${k.lo}, average ${k.av.toFixed(2)}`),"","What to do now, and what to watch",...plan(A).map(p=>`- ${p.h}: ${p.p}`),...(S.note?["",S.note]:[])].join("\n");
+}
+function open(t,s,x,load){$("dT").textContent=t;$("dS").textContent=s;$("dText").value=x;$("dLoad").hidden=!load;$("dLoad").style.display=load?"":"none";$("dlg").showModal()}
+$("btnSummary").onclick=()=>open("Summary","Copy this into a memo, email or slide.",summary());
+$("btnSave").onclick=()=>open("Save / Load","Your work saves in this browser. To move or share it, copy this code, then paste it here on another device.",JSON.stringify(S),true);
+$("dClose").onclick=()=>$("dlg").close();
+$("dLoad").onclick=()=>{try{const n=normalize(JSON.parse($("dText").value));$("dlg").close();change(()=>S=n,"Loaded")}catch{$("dS").textContent="That code couldn't be read. Check it was copied in full."}};
+$("dCopy").onclick=()=>(navigator.clipboard?navigator.clipboard.writeText($("dText").value):Promise.reject()).then(()=>$("dCopy").textContent="Copied").catch(()=>{$("dText").select();$("dS").textContent="Select all and copy it yourself."}).finally(()=>setTimeout(()=>$("dCopy").textContent="Copy",1800));
+all();
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?.(d=>{try{S=normalize(d);all()}catch{}});
+}
+</script>
+</body>
+</html>
