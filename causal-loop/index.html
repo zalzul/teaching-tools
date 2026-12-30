@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Causal Loop Diagram Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Same visual family as the Stock and Flow Simulator: lab-bench tool, canvas left, explanation right. */
+:root {
+  --bg: #eef2f1; --surface: #ffffff; --ink: #13201d; --muted: #5b6b67; --line: #c9d5d1;
+  --accent: #0d7a6f; --plus: #2459c9; --minus: #c4501a; --r: #7c3aed; --b: #0d7a6f; --link: #3d4c48; --warn: #b42318;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1715; --surface: #17221f; --ink: #e4ece9; --muted: #93a39f; --line: #2f3f3a;
+    --accent: #2bb3a3; --plus: #7aa2ff; --minus: #f08a54; --r: #a78bfa; --b: #2bb3a3; --link: #b9c7c3; --warn: #f97066; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+header { display: grid; gap: 12px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.5rem, 3.5vw, 2.1rem); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 1rem; margin: 0; letter-spacing: 0.01em; }
+h3 { margin: 0; font: 600 0.8rem var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.sub { margin: 0; color: var(--muted); max-width: 70ch; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 600 0.95rem var(--font-body); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+button:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 980px) { .grid { grid-template-columns: minmax(0, 7fr) minmax(320px, 4fr); align-items: start; } }
+.col { display: grid; gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.note { margin: 0; font-size: 0.88rem; color: var(--muted); }
+#hint { min-height: 2.7em; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spacer { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: 600 0.92rem var(--font-body); padding: 7px 12px; border: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+button.btn { font: 600 0.92rem var(--font-body); padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.btn:hover:not(:disabled) { border-color: var(--muted); }
+button.btn:disabled { opacity: 0.4; cursor: default; }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.btn.danger { color: var(--warn); }
+button.btn.icon { width: 36px; padding: 7px 0; font-family: var(--font-mono); }
+.canvas-wrap { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#canvas { width: 100%; height: 620px; display: block; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--bg); }
+#canvas.linking { cursor: crosshair; }
+#canvas text { font-family: var(--font-body); pointer-events: none; }
+@media (max-width: 700px) { #canvas { height: 460px; } }
+.editor { position: absolute; z-index: 2; font: 600 15px var(--font-body); padding: 6px 8px; border: 2px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: center; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.92rem; }
+.toggles label, .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+.field { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.field input { font: inherit; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.explain { margin: 0; }
+.pol button { min-width: 0; }
+.pol button[data-s="1"][aria-pressed="true"] { background: var(--plus); color: #fff; }
+.pol button[data-s="-1"][aria-pressed="true"] { background: var(--minus); color: #fff; }
+ul.tips, ol.qs { margin: 0; padding-left: 1.2em; display: grid; gap: 5px; }
+ul.tips li, ol.qs li { max-width: 65ch; }
+#loops { display: grid; gap: 8px; max-height: 560px; overflow: auto; }
+.loop { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.loop.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.loop-head { display: flex; gap: 8px; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.badge { font: 700 0.8rem var(--font-mono); color: var(--surface); background: var(--c); border-radius: 6px; padding: 2px 7px; }
+.lt { font-weight: 600; }
+.tag { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); }
+.path { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.path b { color: var(--ink); font-weight: 600; }
+.sg { font: 700 0.8rem var(--font-mono); }
+.sg.plus { color: var(--plus); } .sg.minus { color: var(--minus); }
+.story { margin: 0; font-size: 0.93rem; }
+.qa { display: flex; gap: 8px; flex-wrap: wrap; }
+.fb { margin: 0; font-size: 0.92rem; font-weight: 600; }
+.fb.ok { color: var(--b); } .fb.no { color: var(--warn); }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+details:first-child { border-top: 0; padding-top: 0; }
+summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+details > *:not(summary) { margin-top: 10px; }
+textarea { width: 100%; min-height: 76px; font: 0.78rem var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
+.linkbtn { background: none; border: none; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; padding: 0; justify-self: start; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; max-width: 90vw; font-size: 0.95rem; z-index: 10; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Causal Loop Diagram Builder</h1>
+    <p class="sub">Map <em>why</em> a system behaves the way it does. Variables are things that can rise or fall; arrows show what drives what. Close the loops and the tool tells you whether each one reinforces or balances.</p>
+    <nav class="tabs" id="tabs" aria-label="Choose an example"></nav>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-label="Diagram canvas">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Tool">
+          <button data-mode="move" aria-pressed="true">Move</button>
+          <button data-mode="link" aria-pressed="false">Draw arrows</button>
+        </div>
+        <button class="btn primary" id="addBtn">+ Variable</button>
+        <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+        <button class="btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button>
+        <button class="btn danger" id="delBtn" title="Delete selected (Delete key)">Delete</button>
+        <span class="spacer"></span>
+        <button class="btn icon" id="zoomOut" aria-label="Zoom out">−</button>
+        <button class="btn icon" id="zoomIn" aria-label="Zoom in">+</button>
+        <button class="btn" id="fitBtn">Fit</button>
+      </div>
+      <p class="note" id="hint"></p>
+      <div class="canvas-wrap" id="wrap">
+        <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Causal loop diagram">
+          <defs>
+            <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" style="fill: var(--line)"/></pattern>
+          </defs>
+          <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#dots)" data-kind="bg"/>
+          <g id="world"></g>
+        </svg>
+        <input id="editor" class="editor" hidden maxlength="60" placeholder="Variable name" aria-label="Variable name">
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="showMarkers" checked> Show loop markers</label>
+        <label><input type="checkbox" id="quiz"> Class mode: students classify loops</label>
+      </div>
+    </section>
+
+    <div class="col">
+      <section class="panel" id="inspector" aria-live="polite"></section>
+      <section class="panel" aria-labelledby="loopsTitle">
+        <div class="toolbar"><h2 id="loopsTitle">Feedback loops</h2><span class="spacer"></span><span class="note" id="loopSummary"></span></div>
+        <div id="loops"></div>
+        <button class="linkbtn" id="resetAnswers" hidden>Clear class-mode answers</button>
+      </section>
+      <section class="panel" id="about"></section>
+      <section class="panel">
+        <details>
+          <summary>How to read and build a causal loop diagram</summary>
+          <ul class="tips">
+            <li><b>Variables</b> are quantities that can rise or fall: “Plastic waste”, “Public concern”. Avoid verbs like “Reduce waste”.</li>
+            <li><b>+ arrow</b>: the two move in the <b>same</b> direction. If A rises, B rises; if A falls, B falls.</li>
+            <li><b>− arrow</b>: they move in <b>opposite</b> directions. If A rises, B falls.</li>
+            <li><b>‖ delay</b>: the effect takes noticeable time to show up.</li>
+            <li><b>Loop type</b>: count the − arrows around a loop. Even (including zero) means <b>Reinforcing (R)</b>; odd means <b>Balancing (B)</b>.</li>
+            <li>Reinforcing loops drive growth or collapse. Balancing loops resist change and seek a goal. Behaviour comes from which loop dominates.</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Controls</summary>
+          <ul class="tips">
+            <li>Double-click (or double-tap) empty space to add a variable, or use <b>+ Variable</b>.</li>
+            <li>Double-click a variable to rename it. Drag to move it.</li>
+            <li>Use <b>Draw arrows</b> (or hold Shift in Move) and drag from one variable to another.</li>
+            <li>Click a <b>+</b> or <b>−</b> on an arrow to flip it. Click an arrow to select it; drag it to bend it.</li>
+            <li>Click a loop marker or a loop in the list to highlight it. Markers can be dragged.</li>
+            <li>Drag empty space to pan. Ctrl + scroll (or pinch on a trackpad) to zoom.</li>
+            <li>Delete key removes the selection. Ctrl+Z undoes.</li>
+          </ul>
+        </details>
+        <details>
+          <summary>Save and share</summary>
+          <p class="note">Your diagram saves automatically in this browser. To hand in or share, copy the image into slides or a document, or copy the diagram code into an email or your LMS. Anyone can paste the code back here to keep editing.</p>
+          <div class="controls">
+            <button class="btn" id="copyImg">Copy as image</button>
+            <button class="btn" id="copyCode">Copy diagram code</button>
+          </div>
+          <textarea id="codeBox" placeholder="Paste diagram code here, then press Load" aria-label="Diagram code"></textarea>
+          <div class="controls"><button class="btn" id="loadCode">Load code</button></div>
+        </details>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// ---------- examples ----------
+// nodes: key -> [label, x, y]; links: [from, to, sign, delay?]
+const TEMPLATES = {
+  plastics: {
+    tab: "Single-use plastics", title: "Single-use plastics",
+    about: "Economies of scale keep disposables cheap, while rising waste slowly builds public pressure for levies and reusable alternatives. A classic case of policy resistance: two kinds of loop pull against each other.",
+    prompts: ["Which loop seems to be winning today? What would have to change for the others to dominate?", "Where are the delays? How might they explain why action on plastics felt slow?", "Add “Convenience culture”. Is it part of a loop, or a driver from outside?"],
+    nodes: { u: ["Use of disposables", 470, 150], v: ["Production volume", 290, 40], k: ["Unit cost", 90, 150], p: ["Price of disposables", 200, 310], w: ["Plastic waste", 770, 250], c: ["Public concern", 690, 460], g: ["Regulation & levies", 390, 480], a: ["Reusable alternatives", 470, 330] },
+    links: [["u","v",1],["v","k",-1],["k","p",1],["p","u",-1],["u","w",1],["w","c",1,true],["c","g",1,true],["g","p",1],["g","a",1],["a","u",-1]]
+  },
+  fishery: {
+    tab: "Fishery (commons)", title: "Fishery: tragedy of the commons",
+    about: "Each fisher’s profits fund more boats, but the fish stock they all depend on is shared and regrows slowly. Individually sensible choices add up to collapse.",
+    prompts: ["Add “Catch quota”. What does it connect to, and with what sign?", "Why does the delay between profits and fleet size make collapse more likely?", "What other shared resources in your workplace or city follow this pattern?"],
+    nodes: { f: ["Fleet size", 110, 260], pr: ["Profits", 270, 70], c: ["Catch", 430, 260], s: ["Fish stock", 700, 260], r: ["Fish reproduction", 700, 480], cr: ["Crowding", 930, 380] },
+    links: [["f","c",1],["c","pr",1],["pr","f",1,true],["c","s",-1],["s","c",1],["s","r",1],["r","s",1,true],["s","cr",1],["cr","r",-1]]
+  },
+  roads: {
+    tab: "Road building", title: "Road building: fixes that fail",
+    about: "Building roads relieves congestion at first, but extra capacity makes driving more attractive and traffic returns (induced demand). The fix works quickly; the side effect arrives later.",
+    prompts: ["Which loop acts fast and which acts slowly? Sketch how congestion might look over 10 years.", "Add public transport. Where does it break or weaken a loop?", "Name a “fix that failed” in your own organisation."],
+    nodes: { cg: ["Traffic congestion", 470, 250], rb: ["Road building", 300, 70], cap: ["Road capacity", 110, 250], at: ["Attractiveness of driving", 300, 450], tr: ["Car trips", 660, 450] },
+    links: [["cg","rb",1,true],["rb","cap",1],["cap","cg",-1],["cap","at",1],["at","tr",1,true],["tr","cg",1],["cg","at",-1]]
+  },
+  rebound: {
+    tab: "Efficiency rebound", title: "The rebound effect",
+    about: "More efficient cars use less fuel per kilometre, but cheaper driving encourages more of it, eating into the savings (the Jevons paradox).",
+    prompts: ["Which path would a policymaker draw? Which path do they often miss?", "Add a fuel tax. Where does it connect, and does it create a new loop?", "Where else do efficiency gains get “spent” on more consumption?"],
+    nodes: { st: ["Efficiency standards", 450, 40], e: ["Fuel efficiency of cars", 140, 230], f: ["Fuel use", 450, 250], em: ["Emissions", 760, 230], k: ["Fuel cost per km", 250, 450], d: ["Kilometres driven", 620, 450] },
+    links: [["st","e",1],["e","f",-1],["f","em",1],["em","st",1,true],["e","k",-1],["k","d",-1],["d","f",1]]
+  },
+  recycling: {
+    tab: "Recycling growth", title: "Recycling: limits to growth",
+    about: "A recycling programme grows on its own success, until flooding the market pushes prices down and starves the programme of revenue.",
+    prompts: ["If participation stalls, should the programme push outreach harder? Why might that fail?", "What limiting factor would you target instead?", "Add contamination. What does it affect?"],
+    nodes: { pa: ["Participation", 110, 260], vo: ["Recycled volume", 330, 80], rv: ["Programme revenue", 550, 270], ou: ["Outreach & convenience", 330, 460], mk: ["Recyclables on the market", 740, 60], pp: ["Price paid for recyclables", 820, 310] },
+    links: [["pa","vo",1],["vo","rv",1],["rv","ou",1,true],["ou","pa",1],["vo","mk",1],["mk","pp",-1],["pp","rv",1]]
+  },
+  climate: {
+    tab: "Melting ice", title: "Climate feedbacks",
+    about: "Melting ice exposes darker land and sea, which absorb more heat. A warmer planet also radiates more heat to space. Greenhouse gases push from outside both loops.",
+    prompts: ["Greenhouse gases have no arrows coming in. What would you link to them from the wider economy?", "Which loop would you expect to dominate over decades? Why does the delay matter?", "Add permafrost thaw. What kind of loop does it create?"],
+    nodes: { t: ["Global temperature", 330, 260], ic: ["Ice & snow cover", 610, 110], rf: ["Reflectivity (albedo)", 610, 410], oh: ["Heat radiated to space", 60, 260], gh: ["Greenhouse gases", 330, 480] },
+    links: [["t","ic",-1,true],["ic","rf",1],["rf","t",-1],["t","oh",1],["oh","t",-1],["gh","t",1]]
+  },
+  blank: {
+    tab: "Blank canvas", title: "Your own system",
+    about: "Pick a problem your team or organisation keeps facing. List 5–8 things that rise or fall, then connect them.",
+    prompts: ["Name variables as quantities (“Staff turnover”, not “People leaving is bad”).", "For each arrow ask: if A rises, does B rise (+) or fall (−), all else equal?", "Look for loops. Which ones explain the pattern you keep seeing?"],
+    nodes: {}, links: []
+  }
+};
+
+// ---------- state ----------
+const $ = id => document.getElementById(id);
+const svg = $("canvas"), world = $("world"), wrapEl = $("wrap"), editor = $("editor");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const f = n => Math.round(n * 10) / 10;
+const uid = p => p + Math.random().toString(36).slice(2, 9);
+let S = { nodes: [], links: [], loopPos: {} };
+let tplKey = "plastics";
+let sel = null, selLoop = null, mode = "move", drag = null, hover = null, editing = null;
+let view = { x: 0, y: 0, s: 1 };
+let undoStack = [], redoStack = [];
+let quiz = false, showMarkers = true, answers = {};
+let G = {}, LOOPS = [], C = {};
+let lastDown = null;
+const N = id => S.nodes.find(n => n.id === id);
+const LK = id => S.links.find(l => l.id === id);
+
+// ---------- geometry ----------
+const mctx = document.createElement("canvas").getContext("2d");
+function wrapText(label) {
+  mctx.font = '600 15px "Source Sans 3", "Segoe UI", system-ui, sans-serif';
+  const words = String(label || "").split(/\s+/).filter(Boolean);
+  if (!words.length) return { lines: [""], w: 30 };
+  const lines = []; let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (mctx.measureText(t).width > 132 && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  lines.push(cur);
+  return { lines, w: Math.max(...lines.map(l => mctx.measureText(l).width)) };
+}
+function computeGeom() {
+  G = {};
+  for (const n of S.nodes) { const { lines, w } = wrapText(n.label); G[n.id] = { lines, w: Math.max(w + 22, 56), h: lines.length * 18 + 14, x: n.x, y: n.y }; }
+}
+function inside(p, g, pad) { return Math.abs(p.x - g.x) <= g.w / 2 + pad && Math.abs(p.y - g.y) <= g.h / 2 + pad; }
+function linkGeom(l) {
+  const a = G[l.from], b = G[l.to];
+  const A = { x: a.x, y: a.y }, B = { x: b.x, y: b.y };
+  const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const M = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+  const H = { x: M.x + nx * l.bend, y: M.y + ny * l.bend };
+  const Cp = { x: M.x + 2 * nx * l.bend, y: M.y + 2 * ny * l.bend };
+  const q = t => ({ x: (1 - t) * (1 - t) * A.x + 2 * (1 - t) * t * Cp.x + t * t * B.x, y: (1 - t) * (1 - t) * A.y + 2 * (1 - t) * t * Cp.y + t * t * B.y });
+  const tan = t => { const x = 2 * (1 - t) * (Cp.x - A.x) + 2 * t * (B.x - Cp.x), y = 2 * (1 - t) * (Cp.y - A.y) + 2 * t * (B.y - Cp.y); const m = Math.hypot(x, y) || 1; return { x: x / m, y: y / m }; };
+  let t0 = 0, t1 = 1;
+  if (!inside(q(0.5), a, 6) && !inside(q(0.5), b, 10)) {
+    let lo = 0, hi = 0.5; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (inside(q(m), a, 6)) lo = m; else hi = m; } t0 = hi;
+    lo = 0.5; hi = 1; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (inside(q(m), b, 10)) hi = m; else lo = m; } t1 = lo;
+  }
+  const P0 = q(t0), P1 = q(t1);
+  const Q = { x: (1 - t0) * (1 - t1) * A.x + ((1 - t0) * t1 + t0 * (1 - t1)) * Cp.x + t0 * t1 * B.x,
+              y: (1 - t0) * (1 - t1) * A.y + ((1 - t0) * t1 + t0 * (1 - t1)) * Cp.y + t0 * t1 * B.y };
+  return { A, B, M, H, nx, ny, P0, P1, Q, q, tan, t1 };
+}
+function nodeAt(p) { for (let i = S.nodes.length - 1; i >= 0; i--) { const g = G[S.nodes[i].id]; if (g && inside(p, g, 4)) return S.nodes[i].id; } return null; }
+function autoBend(from, to) {
+  const rev = S.links.find(l => l.from === to && l.to === from);
+  if (rev) { if (Math.abs(rev.bend) < 10) rev.bend = 30; return Math.sign(rev.bend) * 30; }
+  const a = N(from), b = N(to);
+  const cx = S.nodes.reduce((s, n) => s + n.x, 0) / S.nodes.length, cy = S.nodes.reduce((s, n) => s + n.y, 0) / S.nodes.length;
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const dot = (-dy / len) * ((a.x + b.x) / 2 - cx) + (dx / len) * ((a.y + b.y) / 2 - cy);
+  return (dot >= 0 ? 1 : -1) * 18;
+}
+
+// ---------- loops ----------
+function findLoops() {
+  const idx = {}; S.nodes.forEach((n, i) => idx[n.id] = i);
+  const out = {}; S.links.forEach(l => (out[l.from] = out[l.from] || []).push(l));
+  const loops = []; let capped = false;
+  for (const s of S.nodes) {
+    const si = idx[s.id], pathN = [s.id], pathL = [], on = new Set([s.id]);
+    (function dfs(v) {
+      for (const l of out[v] || []) {
+        if (loops.length >= 200) { capped = true; return; }
+        const w = l.to; if (idx[w] === undefined) continue;
+        if (w === s.id) { loops.push({ nodes: [...pathN], links: [...pathL, l] }); continue; }
+        if (idx[w] < si || on.has(w)) continue;
+        on.add(w); pathN.push(w); pathL.push(l); dfs(w); pathN.pop(); pathL.pop(); on.delete(w);
+      }
+    })(s.id);
+  }
+  for (const L of loops) {
+    L.key = L.links.map(l => l.id).join("|");
+    L.neg = L.links.filter(l => l.sign < 0).length;
+    L.type = L.neg % 2 ? "B" : "R";
+    L.delay = L.links.some(l => l.delay);
+    const pts = [];
+    L.nodes.forEach((id, i) => { pts.push(G[id]); pts.push(linkGeom(L.links[i]).H); });
+    L.auto = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p.x * q.y - q.x * p.y; });
+    L.cw = area > 0;
+  }
+  loops.sort((a, b) => a.links.length - b.links.length || (a.key < b.key ? -1 : 1));
+  let r = 0, b = 0, q = 0;
+  loops.forEach(L => { L.label = L.type === "R" ? "R" + (++r) : "B" + (++b); L.qlabel = "L" + (++q); });
+  // nudge auto-placed markers off variables and off each other
+  const placed = loops.filter(L => S.loopPos[L.key]).map(L => S.loopPos[L.key]);
+  const clear = p => !S.nodes.some(n => inside(p, G[n.id], 22)) && placed.every(o => Math.hypot(o.x - p.x, o.y - p.y) > 46);
+  for (const L of loops) {
+    if (S.loopPos[L.key]) continue;
+    let best = L.auto;
+    search: for (const r of [0, 36, 64, 96, 130]) for (let i = 0; i < (r ? 12 : 1); i++) {
+      const a = i * Math.PI / 6 - Math.PI / 2, p = { x: L.auto.x + r * Math.cos(a), y: L.auto.y + r * Math.sin(a) };
+      if (clear(p)) { best = p; break search; }
+    }
+    L.auto = best; placed.push(best);
+  }
+  loops.capped = capped;
+  return loops;
+}
+const loopColor = L => L.type === "R" ? C.r : C.b;
+const markerPos = L => S.loopPos[L.key] || L.auto;
+const revealed = L => !quiz || answers[L.key];
+
+// ---------- drawing ----------
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  ["ink", "muted", "line", "surface", "plus", "minus", "r", "b", "link", "accent", "bg"].forEach(k => C[k] = cs.getPropertyValue("--" + k).trim());
+}
+function arcArrow(cx, cy, r, cw, col) {
+  const sweep = 4.9, a0 = -Math.PI / 2 + (cw ? 0.55 : -0.55), a1 = cw ? a0 + sweep : a0 - sweep;
+  const p0 = { x: cx + r * Math.cos(a0), y: cy + r * Math.sin(a0) }, p1 = { x: cx + r * Math.cos(a1), y: cy + r * Math.sin(a1) };
+  const t = cw ? { x: -Math.sin(a1), y: Math.cos(a1) } : { x: Math.sin(a1), y: -Math.cos(a1) };
+  const rx = Math.cos(a1), ry = Math.sin(a1);
+  const tip = { x: p1.x + t.x * 5, y: p1.y + t.y * 5 }, base = { x: p1.x - t.x * 2, y: p1.y - t.y * 2 };
+  return `<path d="M${f(p0.x)} ${f(p0.y)} A${r} ${r} 0 1 ${cw ? 1 : 0} ${f(p1.x)} ${f(p1.y)}" fill="none" stroke="${col}" stroke-width="2"/>` +
+    `<polygon points="${f(tip.x)},${f(tip.y)} ${f(base.x + rx * 4.5)},${f(base.y + ry * 4.5)} ${f(base.x - rx * 4.5)},${f(base.y - ry * 4.5)}" fill="${col}"/>`;
+}
+function sceneSVG(ex) {
+  const hl = !ex && selLoop ? LOOPS.find(L => L.key === selLoop) : null;
+  const hlL = hl ? new Set(hl.links.map(l => l.id)) : null, hlN = hl ? new Set(hl.nodes) : null;
+  const hlCol = hl ? (revealed(hl) ? loopColor(hl) : C.accent) : null;
+  let s = "";
+  for (const l of S.links) {
+    if (!G[l.from] || !G[l.to]) continue;
+    const g = linkGeom(l);
+    const isSel = !ex && sel && sel.kind === "link" && sel.id === l.id;
+    const on = hlL && hlL.has(l.id), dim = hlL && !on;
+    const col = on ? hlCol : isSel ? C.accent : C.link, sw = on || isSel ? 3 : 2;
+    const d = `M${f(g.P0.x)} ${f(g.P0.y)} Q${f(g.Q.x)} ${f(g.Q.y)} ${f(g.P1.x)} ${f(g.P1.y)}`;
+    const t = g.tan(g.t1), tip = g.P1, px = -t.y, py = t.x;
+    const bx = tip.x - t.x * 12, by = tip.y - t.y * 12;
+    const side = l.bend >= 0 ? 1 : -1;
+    const sx = tip.x - t.x * 24 + px * 14 * side, sy = tip.y - t.y * 24 + py * 14 * side;
+    const sc = l.sign > 0 ? C.plus : C.minus;
+    s += `<g opacity="${dim ? 0.2 : 1}">`;
+    s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}"/>`;
+    s += `<polygon points="${f(tip.x)},${f(tip.y)} ${f(bx + px * 5.5)},${f(by + py * 5.5)} ${f(bx - px * 5.5)},${f(by - py * 5.5)}" fill="${col}"/>`;
+    if (l.delay) {
+      const m = g.tan(0.5), h = g.q(0.5), nx = -m.y, ny = m.x;
+      for (const o of [-3.5, 3.5]) { const cx = h.x + m.x * o, cy = h.y + m.y * o; s += `<line x1="${f(cx - nx * 9)}" y1="${f(cy - ny * 9)}" x2="${f(cx + nx * 9)}" y2="${f(cy + ny * 9)}" stroke="${col}" stroke-width="2.2"/>`; }
+    }
+    if (!ex) s += `<path d="${d}" fill="none" stroke="transparent" stroke-width="16" data-kind="link" data-id="${l.id}" style="cursor:pointer"/>`;
+    s += `<g ${ex ? "" : `data-kind="sign" data-id="${l.id}" style="cursor:pointer"`}><circle cx="${f(sx)}" cy="${f(sy)}" r="10" fill="${C.surface}" stroke="${sc}" stroke-width="1.6"/>` +
+         `<text x="${f(sx)}" y="${f(sy)}" dy="0.36em" text-anchor="middle" font-size="16" font-weight="700" fill="${sc}">${l.sign > 0 ? "+" : "−"}</text></g>`;
+    if (isSel) s += `<circle cx="${f(g.H.x)}" cy="${f(g.H.y)}" r="7" fill="${C.surface}" stroke="${C.accent}" stroke-width="2" data-kind="handle" data-id="${l.id}" style="cursor:move"/>`;
+    s += `</g>`;
+  }
+  if (!ex && drag && drag.type === "newlink" && G[drag.from]) {
+    const a = G[drag.from];
+    s += `<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(drag.p.x)}" y2="${f(drag.p.y)}" stroke="${C.accent}" stroke-width="2" stroke-dasharray="6 5"/>`;
+  }
+  if (showMarkers) for (const L of LOOPS) {
+    const p = markerPos(L), col = revealed(L) ? loopColor(L) : C.muted;
+    const label = quiz ? L.qlabel : L.label, dim = hl && hl !== L;
+    s += `<g ${ex ? "" : `data-kind="marker" data-id="${L.key}" style="cursor:pointer"`} opacity="${dim ? 0.25 : 1}">` +
+      `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="21" fill="${C.surface}" fill-opacity="0.92" ${hl === L ? `stroke="${col}" stroke-width="1.5"` : ""}/>` +
+      arcArrow(p.x, p.y, 15, L.cw, col) +
+      `<text x="${f(p.x)}" y="${f(p.y)}" dy="0.36em" text-anchor="middle" font-size="12.5" font-weight="700" fill="${col}">${label}</text></g>`;
+  }
+  for (const n of S.nodes) {
+    const g = G[n.id];
+    const isSel = !ex && sel && sel.kind === "node" && sel.id === n.id;
+    const hot = isSel || (drag && drag.type === "newlink" && (hover === n.id || drag.from === n.id));
+    const dim = hlN && !hlN.has(n.id);
+    s += `<g ${ex ? "" : `data-kind="node" data-id="${n.id}" style="cursor:${mode === "link" ? "crosshair" : "grab"}"`} opacity="${dim ? 0.3 : 1}">` +
+      `<rect x="${f(g.x - g.w / 2)}" y="${f(g.y - g.h / 2)}" width="${f(g.w)}" height="${f(g.h)}" rx="9" fill="${C.surface}" stroke="${hot ? C.accent : C.line}" stroke-width="${hot ? 2.5 : 1.5}"/>`;
+    const y0 = g.y - (g.lines.length - 1) * 9;
+    g.lines.forEach((ln, i) => { s += `<text x="${f(g.x)}" y="${f(y0 + i * 18)}" dy="0.35em" text-anchor="middle" font-size="15" font-weight="600" fill="${C.ink}">${esc(ln)}</text>`; });
+    s += `</g>`;
+  }
+  return s;
+}
+
+function render() {
+  readColors(); computeGeom();
+  LOOPS = findLoops();
+  if (selLoop && !LOOPS.some(L => L.key === selLoop)) selLoop = null;
+  world.innerHTML = sceneSVG(false);
+  svg.classList.toggle("linking", mode === "link");
+  renderLoops(); updateButtons(); scheduleSave();
+  if (editing) positionEditor();
+}
+
+// ---------- side panels ----------
+function nm(id) { const n = N(id); return n ? esc(n.label || "(unnamed)") : "?"; }
+function story(L) {
+  let dir = 1; const parts = [`If <b>${nm(L.nodes[0])}</b> rises`];
+  L.links.forEach((l, i) => {
+    dir *= l.sign; const d = l.delay ? " (after a delay)" : "";
+    if (i < L.links.length - 1) parts.push(`<b>${nm(l.to)}</b> ${dir > 0 ? "rises" : "falls"}${d}`);
+    else parts.push(`<b>${nm(l.to)}</b> ${dir > 0 ? "rises even more" : "is pushed back down"}${d}`);
+  });
+  let txt = parts.join(" → ") + ". ";
+  txt += L.type === "R" ? "The change feeds on itself, driving growth or decline." : "The loop pushes back against the change, holding the system near a goal or limit.";
+  if (L.delay) txt += L.type === "R" ? " The delay lets the effect build quietly before it shows." : " The delay can cause overshoot and oscillation.";
+  return txt;
+}
+function pathHTML(L) {
+  let h = `<b>${nm(L.nodes[0])}</b>`;
+  L.links.forEach(l => { h += ` <span class="sg ${l.sign > 0 ? "plus" : "minus"}">${l.sign > 0 ? "+" : "−"}</span>→${l.delay ? "‖" : ""} <b>${nm(l.to)}</b>`; });
+  return h;
+}
+function renderLoops() {
+  const box = $("loops");
+  const nR = LOOPS.filter(L => L.type === "R").length, nB = LOOPS.length - nR;
+  $("loopSummary").textContent = !LOOPS.length ? "" : quiz ? `${LOOPS.length} loop${LOOPS.length > 1 ? "s" : ""} found` : `${nR} reinforcing · ${nB} balancing`;
+  $("resetAnswers").hidden = !quiz || !Object.keys(answers).length;
+  if (!LOOPS.length) { box.innerHTML = `<p class="note">No closed loops yet. A loop forms when a chain of arrows leads from a variable back to itself.</p>`; return; }
+  box.innerHTML = LOOPS.map(L => {
+    const rev = revealed(L), col = rev ? (L.type === "R" ? "var(--r)" : "var(--b)") : "var(--muted)";
+    const name = quiz ? (rev ? `Loop ${L.qlabel.slice(1)}: ${L.type === "R" ? "reinforcing" : "balancing"}` : `Loop ${L.qlabel.slice(1)}: R or B?`) : (L.type === "R" ? "Reinforcing" : "Balancing");
+    let h = `<div class="loop ${selLoop === L.key ? "on" : ""}">` +
+      `<button class="loop-head" data-act="hl" data-key="${L.key}" aria-pressed="${selLoop === L.key}"><span class="badge" style="--c:${col}">${quiz ? L.qlabel : L.label}</span><span class="lt">${name}</span>${L.delay ? `<span class="tag">has delay</span>` : ""}</button>` +
+      `<p class="path">${pathHTML(L)}</p>`;
+    if (quiz && !answers[L.key]) {
+      h += `<div class="qa"><button class="btn" data-act="ans" data-v="R" data-key="${L.key}">Reinforcing</button><button class="btn" data-act="ans" data-v="B" data-key="${L.key}">Balancing</button></div>`;
+    } else {
+      if (quiz) {
+        const ok = answers[L.key] === L.type, n = L.neg;
+        h += `<p class="fb ${ok ? "ok" : "no"}">${ok ? "Correct." : "Not quite."} ${n} negative arrow${n === 1 ? "" : "s"}: ${n % 2 ? "an odd number, so balancing" : "an even number" + (n === 0 ? " (zero counts)" : "") + ", so reinforcing"}.</p>`;
+      }
+      h += `<p class="story">${story(L)}</p>`;
+    }
+    return h + `</div>`;
+  }).join("") + (LOOPS.capped ? `<p class="note">Showing the first 200 loops. Large diagrams can contain very many.</p>` : "");
+}
+$("loops").addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  if (b.dataset.act === "hl") selLoop = selLoop === b.dataset.key ? null : b.dataset.key;
+  if (b.dataset.act === "ans") { answers[b.dataset.key] = b.dataset.v; selLoop = b.dataset.key; }
+  render();
+});
+$("resetAnswers").addEventListener("click", () => { answers = {}; render(); });
+
+function renderInspector() {
+  const el = $("inspector");
+  if (sel && sel.kind === "node" && N(sel.id)) {
+    const n = N(sel.id), ins = S.links.filter(l => l.to === n.id).length, outs = S.links.filter(l => l.from === n.id).length;
+    el.innerHTML = `<h2>Variable</h2>
+      <label class="field">Name<input id="inName" maxlength="60" value="${esc(n.label)}"></label>
+      <p class="note">Name it as something that can rise or fall, like “Plastic waste” rather than “Reduce waste”.</p>
+      <p class="note">${ins} arrow${ins === 1 ? "" : "s"} in · ${outs} out${!ins && outs ? " · an outside driver (nothing in this diagram changes it)" : ""}</p>
+      <div class="controls"><button class="btn danger" id="inDel">Delete variable</button></div>`;
+    const inp = $("inName"); let pushed = false;
+    inp.addEventListener("focus", () => { if (!pushed) { pushHistory(); pushed = true; } });
+    inp.addEventListener("input", () => { n.label = inp.value; render(); });
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+    inp.addEventListener("blur", () => { if (!n.label.trim()) { n.label = "Unnamed"; render(); } });
+    $("inDel").onclick = deleteSel;
+  } else if (sel && sel.kind === "link" && LK(sel.id)) {
+    const l = LK(sel.id), A = nm(l.from), B = nm(l.to);
+    el.innerHTML = `<h2>Arrow</h2>
+      <p class="explain"><b>${A}</b> → <b>${B}</b></p>
+      <div class="seg pol" role="group" aria-label="Polarity"><button data-s="1" aria-pressed="${l.sign > 0}">+ Same direction</button><button data-s="-1" aria-pressed="${l.sign < 0}">− Opposite direction</button></div>
+      <p class="explain">${l.sign > 0 ? `If <b>${A}</b> rises, <b>${B}</b> rises. If it falls, <b>${B}</b> falls.` : `If <b>${A}</b> rises, <b>${B}</b> falls. If it falls, <b>${B}</b> rises.`} <span class="note">(all else equal)</span></p>
+      <label class="check"><input type="checkbox" id="inDelay" ${l.delay ? "checked" : ""}> Delay ‖ (the effect takes noticeable time)</label>
+      <div class="controls"><button class="btn" id="inRev">Reverse direction</button><button class="btn" id="inStr">Straighten</button><button class="btn danger" id="inDel">Delete arrow</button></div>`;
+    el.querySelectorAll(".pol button").forEach(b => b.onclick = () => { const v = +b.dataset.s; if (l.sign !== v) { pushHistory(); l.sign = v; render(); renderInspector(); } });
+    $("inDelay").onchange = e => { pushHistory(); l.delay = e.target.checked; render(); };
+    $("inRev").onclick = () => {
+      if (S.links.some(o => o.from === l.to && o.to === l.from)) { toast("There is already an arrow going the other way."); return; }
+      pushHistory(); [l.from, l.to] = [l.to, l.from]; l.bend = -l.bend; render(); renderInspector();
+    };
+    $("inStr").onclick = () => { pushHistory(); l.bend = 0; render(); };
+    $("inDel").onclick = deleteSel;
+  } else {
+    el.innerHTML = `<h2>Getting started</h2>
+      <ul class="tips">
+        <li>Double-click empty space (or press <b>+ Variable</b>) to add a variable.</li>
+        <li>Switch to <b>Draw arrows</b> and drag from one variable to another.</li>
+        <li>Click a <b>+</b>/<b>−</b> to flip it. Click an arrow for more options.</li>
+        <li>Loops are found and labelled for you as soon as they close.</li>
+      </ul>`;
+  }
+}
+function select(x) { sel = x; renderInspector(); }
+
+function renderAbout() {
+  const t = TEMPLATES[tplKey] || TEMPLATES.blank;
+  $("about").innerHTML = `<h2>${esc(t.title)}</h2><p class="explain">${esc(t.about)}</p><h3>Discussion prompts</h3><ol class="qs">${t.prompts.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`;
+}
+function renderTabs() {
+  $("tabs").innerHTML = Object.entries(TEMPLATES).map(([k, t]) => `<button class="tab" data-key="${k}" aria-pressed="${k === tplKey}">${esc(t.tab)}</button>`).join("");
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) loadTemplate(b.dataset.key, true); });
+
+function loadTemplate(key, announce) {
+  const t = TEMPLATES[key]; if (!t) return;
+  if (S.nodes.length) pushHistory();
+  const ids = {}; S = { nodes: [], links: [], loopPos: {} };
+  for (const [k, [label, x, y]] of Object.entries(t.nodes)) { ids[k] = uid("n"); S.nodes.push({ id: ids[k], label, x, y }); }
+  for (const [a, b, sign, delay] of t.links) S.links.push({ id: uid("l"), from: ids[a], to: ids[b], sign, delay: !!delay, bend: autoBend(ids[a], ids[b]) });
+  tplKey = key; sel = null; selLoop = null; answers = {};
+  renderTabs(); renderAbout(); renderInspector(); render(); fit();
+  if (announce && undoStack.length) toast(`Loaded “${t.tab}”. Undo brings back your previous diagram.`);
+}
+
+// ---------- history & persistence ----------
+function snapshot() { return JSON.stringify(S); }
+function pushHistory() { undoStack.push(snapshot()); if (undoStack.length > 150) undoStack.shift(); redoStack = []; updateButtons(); }
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); S = JSON.parse(undoStack.pop()); afterRestore(); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); S = JSON.parse(redoStack.pop()); afterRestore(); }
+function afterRestore() { if (sel && !(sel.kind === "node" ? N(sel.id) : LK(sel.id))) sel = null; render(); renderInspector(); }
+function updateButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; $("delBtn").disabled = !sel; }
+const STORE = "cld-builder-v1"; let saveT;
+function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify({ S, tplKey, quiz, answers })); } catch (e) {} }, 300); }
+function sanitize(d) {
+  if (!d || !Array.isArray(d.nodes) || !Array.isArray(d.links)) return null;
+  const nodes = d.nodes.filter(n => n && typeof n.id === "string" && isFinite(n.x) && isFinite(n.y)).map(n => ({ id: n.id, label: String(n.label || "Unnamed").slice(0, 60), x: +n.x, y: +n.y }));
+  const ok = new Set(nodes.map(n => n.id)), seen = new Set();
+  const links = d.links.filter(l => l && ok.has(l.from) && ok.has(l.to) && l.from !== l.to && !seen.has(l.from + ">" + l.to) && seen.add(l.from + ">" + l.to))
+    .map(l => ({ id: typeof l.id === "string" ? l.id : uid("l"), from: l.from, to: l.to, sign: l.sign < 0 ? -1 : 1, delay: !!l.delay, bend: isFinite(l.bend) ? +l.bend : 0 }));
+  return { nodes, links, loopPos: d.loopPos && typeof d.loopPos === "object" ? d.loopPos : {} };
+}
+
+// ---------- view ----------
+function updateView() {
+  const w = svg.clientWidth || 800, h = svg.clientHeight || 600;
+  svg.setAttribute("viewBox", `${f(view.x)} ${f(view.y)} ${f(w / view.s)} ${f(h / view.s)}`);
+  if (editing) positionEditor();
+}
+function toWorld(e) { const r = svg.getBoundingClientRect(); return { x: view.x + (e.clientX - r.left) / view.s, y: view.y + (e.clientY - r.top) / view.s }; }
+function bounds() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of S.nodes) { const g = G[n.id]; x0 = Math.min(x0, g.x - g.w / 2); x1 = Math.max(x1, g.x + g.w / 2); y0 = Math.min(y0, g.y - g.h / 2); y1 = Math.max(y1, g.y + g.h / 2); }
+  for (const l of S.links) { const g = linkGeom(l); x0 = Math.min(x0, g.H.x - 16); x1 = Math.max(x1, g.H.x + 16); y0 = Math.min(y0, g.H.y - 16); y1 = Math.max(y1, g.H.y + 16); }
+  if (showMarkers) for (const L of LOOPS) { const p = markerPos(L); x0 = Math.min(x0, p.x - 22); x1 = Math.max(x1, p.x + 22); y0 = Math.min(y0, p.y - 22); y1 = Math.max(y1, p.y + 22); }
+  return { x0, y0, x1, y1 };
+}
+function fit() {
+  computeGeom();
+  const w = svg.clientWidth || 800, h = svg.clientHeight || 600;
+  if (!S.nodes.length) { view = { x: 0, y: 0, s: 1 }; updateView(); return; }
+  const b = bounds(), pad = 40;
+  view.s = Math.max(0.3, Math.min(w / (b.x1 - b.x0 + 2 * pad), h / (b.y1 - b.y0 + 2 * pad), 1.3));
+  view.x = (b.x0 + b.x1) / 2 - w / view.s / 2; view.y = (b.y0 + b.y1) / 2 - h / view.s / 2;
+  updateView();
+}
+function zoomAt(p, k) {
+  const s2 = Math.max(0.3, Math.min(3, view.s * k));
+  const sx = (p.x - view.x) * view.s, sy = (p.y - view.y) * view.s;
+  view.s = s2; view.x = p.x - sx / s2; view.y = p.y - sy / s2; updateView();
+}
+function centerPoint() { const w = svg.clientWidth, h = svg.clientHeight; return { x: view.x + w / view.s / 2, y: view.y + h / view.s / 2 }; }
+
+// ---------- editing ----------
+function addNodeAt(p) {
+  pushHistory();
+  computeGeom(); const q = { ...p }; let guard = 0;
+  while (nodeAt(q) && guard++ < 12) q.y += 56;
+  const n = { id: uid("n"), label: "", x: q.x, y: q.y }; S.nodes.push(n);
+  select({ kind: "node", id: n.id }); render(); startEdit(n.id, true);
+}
+function startEdit(id, isNew) {
+  const n = N(id); if (!n) return;
+  editing = { id, isNew, before: n.label };
+  editor.hidden = false; editor.value = n.label; positionEditor();
+  setTimeout(() => { editor.focus(); editor.select(); }, 0);
+}
+function positionEditor() {
+  const n = N(editing.id); if (!n) return;
+  const g = G[n.id] || { w: 120 }, r = svg.getBoundingClientRect(), wr = wrapEl.getBoundingClientRect();
+  const x = (n.x - view.x) * view.s + r.left - wr.left, y = (n.y - view.y) * view.s + r.top - wr.top;
+  const w = Math.max(180, g.w * view.s + 24);
+  editor.style.width = w + "px"; editor.style.left = (x - w / 2) + "px"; editor.style.top = (y - 19) + "px";
+}
+function commitEdit(cancel) {
+  if (!editing) return;
+  const e = editing; editing = null; editor.hidden = true;
+  const n = N(e.id); if (!n) return;
+  let v = cancel ? e.before : editor.value.trim();
+  if (!v) {
+    if (e.isNew) { S.nodes = S.nodes.filter(x => x !== n); undoStack.pop(); sel = null; }
+    else v = e.before;
+  }
+  if (v && v !== n.label) { if (!e.isNew) pushHistory(); n.label = v; }
+  render(); renderInspector();
+}
+editor.addEventListener("keydown", e => { if (e.key === "Enter") commitEdit(); else if (e.key === "Escape") commitEdit(true); e.stopPropagation(); });
+editor.addEventListener("blur", () => commitEdit());
+
+function addLink(from, to) {
+  if (from === to) return;
+  const ex = S.links.find(l => l.from === from && l.to === to);
+  if (ex) { select({ kind: "link", id: ex.id }); render(); toast("That arrow already exists."); return; }
+  pushHistory();
+  const l = { id: uid("l"), from, to, sign: 1, delay: false, bend: autoBend(from, to) };
+  S.links.push(l); select({ kind: "link", id: l.id }); render();
+}
+function deleteSel() {
+  if (!sel) return;
+  pushHistory();
+  if (sel.kind === "node") { S.nodes = S.nodes.filter(n => n.id !== sel.id); S.links = S.links.filter(l => l.from !== sel.id && l.to !== sel.id); }
+  else S.links = S.links.filter(l => l.id !== sel.id);
+  sel = null; render(); renderInspector();
+}
+
+// ---------- pointer ----------
+svg.addEventListener("pointerdown", e => {
+  if (e.button > 0) return;
+  if (editing) commitEdit();
+  e.preventDefault();
+  const el = e.target.closest("[data-kind]"), kind = el ? el.dataset.kind : "bg", id = el ? el.dataset.id : null;
+  const p = toWorld(e), now = Date.now();
+  const dbl = lastDown && now - lastDown.t < 380 && lastDown.kind === kind && lastDown.id === id && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 12;
+  lastDown = dbl ? null : { t: now, kind, id, x: e.clientX, y: e.clientY };
+  if (dbl && kind === "bg") { drag = null; addNodeAt(p); return; }
+  if (dbl && kind === "node") { drag = null; select({ kind: "node", id }); render(); startEdit(id, false); return; }
+  svg.setPointerCapture(e.pointerId);
+  if (kind === "node") {
+    if (mode === "link" || e.shiftKey) { drag = { type: "newlink", from: id, p }; }
+    else { const n = N(id); select({ kind: "node", id }); drag = { type: "node", id, ox: p.x - n.x, oy: p.y - n.y, moved: false }; }
+  } else if (kind === "sign") {
+    const l = LK(id); pushHistory(); l.sign = -l.sign; select({ kind: "link", id }); drag = null;
+  } else if (kind === "link" || kind === "handle") {
+    select({ kind: "link", id }); drag = { type: "bend", id, moved: false };
+  } else if (kind === "marker") {
+    drag = { type: "marker", key: id, moved: false, sx: e.clientX, sy: e.clientY };
+  } else {
+    drag = { type: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
+  }
+  render();
+});
+svg.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = toWorld(e);
+  if (drag.type === "pan") {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 3) drag.moved = true;
+    view.x = drag.vx - (e.clientX - drag.sx) / view.s; view.y = drag.vy - (e.clientY - drag.sy) / view.s; updateView(); return;
+  }
+  if (drag.type === "node") {
+    const n = N(drag.id); if (!drag.moved) { pushHistory(); drag.moved = true; }
+    n.x = p.x - drag.ox; n.y = p.y - drag.oy;
+  } else if (drag.type === "bend") {
+    const l = LK(drag.id), g = linkGeom(l);
+    if (!drag.moved) { pushHistory(); drag.moved = true; }
+    let b = (p.x - g.M.x) * g.nx + (p.y - g.M.y) * g.ny; if (Math.abs(b) < 5) b = 0;
+    l.bend = Math.max(-400, Math.min(400, b));
+  } else if (drag.type === "marker") {
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    if (!drag.moved) { pushHistory(); drag.moved = true; }
+    S.loopPos[drag.key] = { x: p.x, y: p.y };
+  } else if (drag.type === "newlink") {
+    drag.p = p; hover = nodeAt(p); if (hover === drag.from) hover = null;
+  }
+  render();
+});
+function endDrag(e) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.type === "newlink") { const t = nodeAt(toWorld(e)); hover = null; if (t && t !== d.from) { addLink(d.from, t); return; } }
+  if (d.type === "pan" && !d.moved) { sel = null; selLoop = null; renderInspector(); }
+  if (d.type === "marker" && !d.moved) selLoop = selLoop === d.key ? null : d.key;
+  render();
+}
+svg.addEventListener("pointerup", endDrag);
+svg.addEventListener("pointercancel", endDrag);
+svg.addEventListener("wheel", e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); zoomAt(toWorld(e), Math.exp(-e.deltaY * 0.01));
+}, { passive: false });
+
+// ---------- toolbar & keys ----------
+const HINTS = {
+  move: "Double-click empty space to add a variable · drag to move · click a + or − to flip it · Shift-drag between variables to draw an arrow",
+  link: "Drag from one variable to another to draw an arrow. Switch back to Move when you’re done."
+};
+function setMode(m) { mode = m; document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m)); $("hint").textContent = HINTS[m]; render(); }
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$("addBtn").onclick = () => addNodeAt(centerPoint());
+$("undoBtn").onclick = undo; $("redoBtn").onclick = redo; $("delBtn").onclick = deleteSel;
+$("zoomIn").onclick = () => zoomAt(centerPoint(), 1.2);
+$("zoomOut").onclick = () => zoomAt(centerPoint(), 1 / 1.2);
+$("fitBtn").onclick = fit;
+$("showMarkers").onchange = e => { showMarkers = e.target.checked; render(); };
+$("quiz").onchange = e => { quiz = e.target.checked; render(); };
+document.addEventListener("keydown", e => {
+  const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); deleteSel(); }
+  else if (e.key === "Escape") { sel = null; selLoop = null; render(); renderInspector(); }
+  else if (sel && sel.kind === "link" && (e.key === "+" || e.key === "=" || e.key === "-")) { const l = LK(sel.id), v = e.key === "-" ? -1 : 1; if (l.sign !== v) { pushHistory(); l.sign = v; render(); renderInspector(); } }
+});
+
+// ---------- share ----------
+let toastT;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2800); }
+$("copyCode").onclick = async () => {
+  const code = "CLD1:" + btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+  $("codeBox").value = code;
+  try { await navigator.clipboard.writeText(code); toast("Diagram code copied."); }
+  catch (e) { $("codeBox").select(); toast("Code is in the box below. Copy it from there."); }
+};
+$("loadCode").onclick = () => {
+  let raw = $("codeBox").value.trim(), d = null;
+  try { d = JSON.parse(raw); } catch (e) { try { d = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/^CLD1:/, "").replace(/\s+/g, ""))))); } catch (e2) {} }
+  const clean = sanitize(d);
+  if (!clean) { toast("That code didn’t work. Check it was copied completely."); return; }
+  pushHistory(); S = clean; sel = null; selLoop = null; answers = {}; tplKey = "blank";
+  renderTabs(); renderAbout(); renderInspector(); render(); fit(); toast("Diagram loaded.");
+};
+$("copyImg").onclick = async () => {
+  readColors(); computeGeom(); LOOPS = findLoops();
+  if (!S.nodes.length) { toast("Add something to the diagram first."); return; }
+  const b = bounds(), pad = 28, x = b.x0 - pad, y = b.y0 - pad, w = b.x1 - b.x0 + 2 * pad, h = b.y1 - b.y0 + 2 * pad, k = 2;
+  const str = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * k)}" height="${Math.round(h * k)}" viewBox="${f(x)} ${f(y)} ${f(w)} ${f(h)}" font-family="Source Sans 3, Segoe UI, Helvetica, Arial, sans-serif"><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${C.surface}"/>${sceneSVG(true)}</svg>`;
+  const blob = new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(img, 0, 0); c.toBlob(bl => bl ? res(bl) : rej(new Error("blob")), "image/png"); };
+    img.onerror = rej; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(str);
+  });
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("Image copied. Paste it into slides or a document."); }
+  catch (e) { toast("Your browser blocked copying the image. A screenshot works too."); }
+};
+
+// ---------- start ----------
+(function init() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  const clean = saved && sanitize(saved.S);
+  setMode("move");
+  if (clean && clean.nodes.length) {
+    S = clean; tplKey = TEMPLATES[saved.tplKey] ? saved.tplKey : "blank";
+    quiz = !!saved.quiz; answers = saved.answers || {}; $("quiz").checked = quiz;
+    renderTabs(); renderAbout(); renderInspector(); render(); fit();
+  } else loadTemplate("plastics", false);
+  new ResizeObserver(() => updateView()).observe(svg);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { render(); });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+})();
+</script>
+</body>
+</html>

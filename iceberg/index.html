@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iceberg Model Builder</title>
+<style>
+:root{
+  --bg:#f6f8fa; --card:#ffffff; --fg:#14232e; --muted:#5b6b77; --line:#d9e1e7;
+  --accent:#0f6e8c; --accent-soft:#e1f1f6; --warn:#b4531a;
+  --sky1:#f3f9fd; --sky2:#dcecf6;
+  --w1:#4f93bf; --w2:#1f5b85; --w3:#0d3352;
+  --ice0:#ffffff; --ice1:#e6f4fa; --ice2:#c9e5f1; --ice3:#a5d0e3; --ice-sel:#fff3c4;
+  --ink:#0d2a3a; --chip:#ffffff; --chip-line:#b9d3df;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e151b; --card:#16212a; --fg:#e4edf2; --muted:#93a5b2; --line:#29384440;
+    --accent:#5cc0de; --accent-soft:#163543; --warn:#f0a36b;
+    --sky1:#16232e; --sky2:#1c3242;
+    --w1:#1f5b85; --w2:#123e60; --w3:#071f33;
+    --ice0:#eef7fb; --ice1:#d5ebf4; --ice2:#b6dbea; --ice3:#93c4d9; --ice-sel:#ffeeb0;
+    --line:#2a3a46;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand svg{width:22px;height:22px}
+#issue{flex:1 1 260px;min-width:200px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-weight:600}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 11px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){.btn.primary{color:#062330}}
+.btn.small{padding:4px 8px;font-size:13px}
+select.btn{padding-right:6px}
+
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr;padding:10px}header{position:static}}
+
+.stage{align-self:start;display:grid;grid-template-columns:1fr 34px;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
+.berg{border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.row{position:relative;cursor:pointer;transition:filter .15s}
+.row.above{background:linear-gradient(var(--sky1),var(--sky2));min-height:150px}
+.row.under{min-height:130px}
+.row[data-i="1"]{background:linear-gradient(var(--w1),color-mix(in srgb,var(--w1) 60%,var(--w2)))}
+.row[data-i="2"]{background:linear-gradient(color-mix(in srgb,var(--w1) 60%,var(--w2)),var(--w2))}
+.row[data-i="3"]{background:linear-gradient(var(--w2),var(--w3));min-height:150px}
+.row[data-i="1"]::before{content:"";position:absolute;left:0;right:0;top:-1px;height:8px;
+  background:radial-gradient(circle at 8px -2px,transparent 7px,var(--w1) 8px) 0 0/16px 8px repeat-x;opacity:.9;z-index:1}
+.waterline{position:absolute;right:8px;top:6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#fff;opacity:.85;z-index:2;text-align:right;line-height:1.2}
+.ice{position:absolute;inset:0;transition:background .15s}
+.row[data-i="0"] .ice{background:var(--ice0)}
+.row[data-i="1"] .ice{background:var(--ice1)}
+.row[data-i="2"] .ice{background:var(--ice2)}
+.row[data-i="3"] .ice{background:var(--ice3)}
+.row.sel .ice{background:var(--ice-sel)!important}
+.row:hover .ice{filter:brightness(1.03)}
+.row.drop .ice{background:#fde8a8!important}
+.content{position:relative;z-index:2;padding:14px 0 16px;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:8px;height:100%}
+.row.above .content{padding-top:58px}
+.lvl{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;display:flex;gap:6px;align-items:center;text-align:center}
+.lvl .n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;letter-spacing:0}
+.lvl .verb{font-weight:600;opacity:.65;text-transform:none;letter-spacing:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
+.chip{background:var(--chip);border:1px solid var(--chip-line);border-radius:8px;padding:4px 9px;font-size:13px;line-height:1.3;max-width:100%;box-shadow:0 1px 0 rgba(13,42,58,.08);cursor:grab;color:var(--ink);overflow-wrap:anywhere}
+.chip.hl{outline:2px solid var(--warn)}
+.chip.ghost{background:transparent;border-style:dashed;color:color-mix(in srgb,var(--ink) 60%,transparent);cursor:pointer;box-shadow:none}
+
+.lev{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.lev .bar{flex:1;width:10px;border-radius:6px;background:linear-gradient(color-mix(in srgb,var(--accent) 15%,transparent),var(--accent));position:relative}
+.lev .bar::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--accent);border-bottom:0}
+.lev .vt{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;color:var(--accent);margin:6px 0}
+.lev .lo,.lev .hi{font-weight:600}
+.lev .hi{margin-top:8px}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;align-self:start;position:sticky;top:76px;max-height:calc(100vh - 92px);overflow:auto}
+@media (max-width:900px){.panel{position:static;max-height:none}}
+.steps{display:flex;gap:4px;margin-bottom:14px}
+.steps button{flex:1;border:0;border-radius:6px;padding:6px 2px;font-size:12px;background:var(--bg);cursor:pointer;color:var(--muted);font-weight:600}
+.steps button.on{background:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){.steps button.on{color:#062330}}
+.panel h2{margin:0 0 2px;font-size:20px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-bottom:8px}
+.desc{color:var(--muted);margin:4px 0 12px}
+.panel h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 6px}
+.qs{margin:0;padding-left:18px}
+.qs li{margin:3px 0}
+.tip{background:var(--accent-soft);border-radius:10px;padding:9px 12px;font-size:14px;margin-top:12px}
+.tip b{color:var(--accent)}
+.add{display:flex;gap:6px}
+.add textarea{flex:1}
+textarea,.notes input{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;resize:vertical}
+textarea:focus,input:focus,#issue:focus{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);border-color:transparent}
+.notes{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.notes li{display:flex;gap:4px;align-items:center}
+.notes li.hl input{outline:2px solid var(--warn)}
+.notes .ib{border:1px solid var(--line);background:var(--card);border-radius:6px;width:30px;height:34px;cursor:pointer;flex:none;padding:0}
+.notes .ib:hover{border-color:var(--accent)}
+.empty{color:var(--muted);font-size:14px;font-style:italic}
+.nav{display:flex;justify-content:space-between;margin-top:18px;gap:8px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+
+.modal{position:fixed;inset:0;background:rgba(5,15,22,.55);display:none;place-items:center;z-index:20;padding:16px}
+.modal.on{display:grid}
+.modal .box{background:var(--card);border-radius:14px;max-width:720px;width:100%;padding:18px;max-height:90vh;display:flex;flex-direction:column;gap:10px}
+.modal h2{margin:0;font-size:18px}
+.modal textarea{flex:1;min-height:300px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.modal .row-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:520px){.steps{display:grid;grid-template-columns:repeat(3,1fr)}}
+.pcard{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;cursor:pointer;background:var(--bg)}
+.pcard:hover{border-color:var(--accent)}
+.pcard .lab{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pcard .after .lab{color:var(--accent)}
+.pcard .before .txt{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
+.pcard .after .txt{font-weight:600}
+.quote{border-left:3px solid var(--line);padding:4px 10px;color:var(--muted);font-style:italic}
+.obs{font-size:14px;margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.obs .w{color:var(--warn)}
+.radios{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.radios label{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
+.radios input{margin:0 4px 0 0;vertical-align:-1px}
+.field{display:block;margin-bottom:10px}
+.field>span{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.sugg{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.sugg button{border:1px dashed var(--chip-line);background:transparent;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:var(--muted);text-align:left}
+.sugg button:hover{border-color:var(--accent);color:var(--fg)}
+.link{border:0;background:none;color:var(--accent);padding:0;cursor:pointer;text-decoration:underline;font-size:inherit}
+.checks{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.checks li{display:flex;gap:8px;align-items:flex-start}
+.checks .ic{flex:none;width:20px;text-align:center;font-weight:700}
+.checks .ok{color:#2f8a4c}.checks .no{color:var(--warn)}
+.checks small{display:block;color:var(--muted)}
+select.full{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 9 7 6 9h12l-3-2z" fill="#9ccbe0"/><path d="M2 9h20v13H2z" fill="#1f5b85"/><path d="M6 9h12l2 6-3 6H7l-3-6z" fill="#c9e5f1"/></svg>
+    Iceberg Model Builder
+  </div>
+  <input id="issue" placeholder="What issue or problem are you exploring?" aria-label="Issue being explored">
+  <div class="tools">
+    <select id="example" class="btn" aria-label="Load an example">
+      <option value="">Load example…</option>
+      <option value="office">Office waste</option>
+      <option value="fashion">Fast fashion</option>
+      <option value="traffic">Traffic congestion</option>
+      <option value="blank">Start blank</option>
+    </select>
+    <button class="btn" id="btnSummary">Summary</button>
+    <button class="btn" id="btnSave">Save / Load</button>
+    <button class="btn" id="btnFocus" title="Hide the side panel">Present</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="stage" aria-label="Iceberg">
+    <div class="berg" id="berg"></div>
+    <div class="lev" aria-hidden="true">
+      <span class="lo">Low</span>
+      <div class="bar"></div>
+      <span class="vt">Leverage for change</span>
+      <span class="hi">High</span>
+    </div>
+    <div class="pcard" id="pcard" title="Open the Reframe step"></div>
+  </section>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+  <div class="box">
+    <h2 id="mTitle"></h2>
+    <div class="hint" id="mHint"></div>
+    <textarea id="mText" spellcheck="false"></textarea>
+    <div class="row-btns" id="mBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const LEVELS = [
+  { id:"events", name:"Events", verb:"React", short:"What just happened?",
+    desc:"The visible, day-to-day happenings: what we notice, experience and usually react to.",
+    qs:["What happened? What did you see, hear or experience?","What is everyone talking about or reacting to?","What quick fix is usually proposed?"],
+    tip:"If you could take a photo of it, or it made the news, it's an event. Events are single moments in time.",
+    act:"A reaction at this level: what quick fix would we apply?" },
+  { id:"patterns", name:"Patterns & trends", verb:"Anticipate", short:"What has been happening over time?",
+    desc:"Events repeat and form trends. Seeing the pattern lets us anticipate instead of just reacting.",
+    qs:["Has this happened before? How often?","What has been increasing, decreasing or staying stuck?","If you drew this as a graph over time, what shape would it have?"],
+    tip:"If you can sketch it as a line on a behaviour-over-time graph, it's a pattern. Listen for \"always\", \"every time\", \"more and more\".",
+    act:"How could we anticipate or prepare for the pattern?" },
+  { id:"structures", name:"Systemic structures", verb:"Design", short:"What is causing these patterns?",
+    desc:"The rules, incentives, physical set-ups, flows, power relationships and feedback loops that produce the patterns.",
+    qs:["What policies, rules, incentives or contracts shape behaviour here?","What layout, infrastructure or defaults make one choice easier than another?","Who has power, and who benefits from things staying the same?","What feedback loops, stocks or delays are at work? Your Sankey or stock-and-flow model may help here."],
+    tip:"Structures are things you could redesign: a rule, a price, a layout, a contract, a flow of information. If it's a belief, move it one level down.",
+    act:"What structure would we redesign, and how?" },
+  { id:"mental", name:"Mental models", verb:"Transform", short:"What beliefs keep the system in place?",
+    desc:"The assumptions, values and beliefs, often unspoken, that shape the structures we build and accept.",
+    qs:["What do people believe that makes these structures seem normal or sensible?","What values or assumptions sit behind the decisions being made?","Whose worldview is this? Whose is missing?","What would people need to believe for the system to change?"],
+    tip:"Mental models usually sound like something a person would say or think: \"That's just how business works\", \"Waste is someone else's job\".",
+    act:"Which belief would we challenge or reframe, and how?" }
+];
+const FIELDS = [
+  { k:"system", label:"In… (which system?)", ph:"our office building" },
+  { k:"pattern", label:"…this pattern is happening over time", ph:"waste and contamination have kept rising since staff returned", from:"patterns" },
+  { k:"structure", label:"It's driven by… (structure)", ph:"single-use defaults and a contract that pays by volume", from:"structures" },
+  { k:"belief", label:"…and reinforced by the belief that", ph:"waste is the cleaner's job", from:"mental" },
+  { k:"change", label:"We want to… (the structure or belief to shift)", ph:"make reusables the default and give a team ownership of a waste target", from:"act" },
+  { k:"desired", label:"…so that (the pattern we want instead)", ph:"waste volume and contamination trend down" }
+];
+const TIME_RE = /\b(since|over (the )?(past|last|time|years?|months?)|keeps?|kept|increas\w*|decreas\w*|ris(e|es|ing)|fall(s|ing)?|grow\w*|declin\w*|more and more|every|each (day|week|month|year)|trends?|repeated\w*|persist\w*|year on year|steadily|again)\b/i;
+const SOL_RE = /\b(we need( more| to| a| an)?|needs? (more|to)|lack of|not enough|should|must|have to|install|buy more|more \w+ (are|is) needed)\b/i;
+const ORDER = ["start", "events", "patterns", "structures", "mental", "reframe"];
+
+const EXAMPLES = {
+  office:{ title:"Overflowing waste bins in our office building",
+    notes:{
+      events:["Bins overflowing every Friday","Cleaning contractor complained","Recyclables found in general waste"],
+      patterns:["Waste volume rising since staff returned to the office","Contamination worst near the pantry","Spikes after every catered event"],
+      structures:["Single-use cutlery and cups are the pantry default","Recycling bins far from desks","Cleaning contract paid per bin collected","No one owns a waste target"],
+      mental:["Waste is the cleaner's problem","At work, convenience beats everything","Recycling makes disposables OK"] },
+    before:"Bins overflow every Friday and we need more bins.", ps:{ system:"our office building", pattern:"waste volume and contamination have kept rising since staff returned to the office", structure:"single-use defaults in the pantry and a cleaning contract that pays per bin collected", belief:"waste is the cleaner's job", change:"make reusables the default and give a team ownership of a waste target", desired:"waste volume and contamination trend down" },
+    act:{ events:"Add an extra Friday collection", patterns:"Book extra pickups for catered events", structures:"Make reusables the default; put recycling next to desks; change the contract incentive", mental:"Frame waste as a shared resource and part of team norms" } },
+  fashion:{ title:"Clothing waste from fast fashion",
+    notes:{
+      events:["Bought three shirts in a flash sale","Donation bin overflowing","Shirt fell apart after a few washes"],
+      patterns:["New collections arrive every few weeks","Clothes worn only a handful of times","Textile waste growing year on year"],
+      structures:["Business model built on high volume and low prices","Environmental costs not reflected in the price","Social media trend cycles","Little textile-to-textile recycling capacity"],
+      mental:["Newer means better","Cheap clothes are disposable","Donating means it will be reused"] },
+    before:"People buy too many cheap clothes.", ps:{ system:"how our community buys and discards clothing", pattern:"clothes are bought more often and worn fewer times before being thrown away", structure:"a business model built on volume, low prices and constant new collections", belief:"cheap clothes are disposable and newer is better", change:"make repair, resale and take-back easy and normal", desired:"clothes stay in use for longer" },
+    act:{ events:"Return or donate the clothes", patterns:"Set a personal buying rule", structures:"Extended producer responsibility; repair and resale services", mental:"Value clothes for durability and story, not novelty" } },
+  traffic:{ title:"Daily traffic congestion",
+    notes:{
+      events:["Stuck in a jam this morning","Bus too packed to board"],
+      patterns:["Peak-hour congestion worse each year","New roads fill up again within a few years"],
+      structures:["Homes far from jobs","Free or cheap parking at offices","Everyone works fixed 9-to-5 hours","Building roads is the default response"],
+      mental:["Owning a car means success","More roads will solve congestion","Being seen in the office equals productivity"] },
+    before:"There aren't enough roads.", ps:{ system:"our city's daily commute", pattern:"peak-hour congestion keeps getting worse, and new roads fill up again within a few years", structure:"fixed 9-to-5 hours, cheap office parking and homes far from jobs", belief:"being seen in the office equals productivity", change:"shift employers to flexible hours and outcome-based work", desired:"peak-hour demand spreads out and congestion eases" },
+    act:{ events:"Leave earlier", patterns:"Real-time traffic alerts", structures:"Flexible hours; parking pricing; mixed-use zoning", mental:"Measure work by outcomes, not presence" } }
+};
+
+const KEY = "iceberg-builder-v1";
+const uid = () => Math.random().toString(36).slice(2,9);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function blankState(){
+  return { title:"", notes:{events:[],patterns:[],structures:[],mental:[]},
+    act:{events:"",patterns:"",structures:"",mental:""},
+    before:"", beforeLevel:"", ps:{system:"",pattern:"",structure:"",belief:"",change:"",desired:""},
+    after:"", afterEdited:false, checks:{structure:false, belief:false, influence:false},
+    actLevel:"", why:"", action:"" };
+}
+function fromExample(k){
+  const e = EXAMPLES[k], s = blankState();
+  s.title = e.title; s.before = e.before || ""; Object.assign(s.ps, e.ps || {});
+  for (const L of LEVELS){ s.notes[L.id] = e.notes[L.id].map(t => ({id:uid(), text:t})); s.act[L.id] = e.act[L.id]; }
+  return s;
+}
+function normalize(s){
+  const b = blankState();
+  if (!s || typeof s !== "object") return b;
+  b.title = String(s.title || "");
+  for (const L of LEVELS){
+    const arr = (s.notes && Array.isArray(s.notes[L.id])) ? s.notes[L.id] : [];
+    b.notes[L.id] = arr.map(n => ({id: uid(), text: String(typeof n === "string" ? n : (n && n.text) || "")})).filter(n => n.text.trim());
+    b.act[L.id] = String((s.act && s.act[L.id]) || "");
+  }
+  const str = v => String(v == null ? "" : v);
+  ["before","beforeLevel","after","actLevel","why","action"].forEach(k => b[k] = str(s[k]));
+  b.afterEdited = !!s.afterEdited && !!b.after.trim();
+  if (s.ps) FIELDS.forEach(f => b.ps[f.k] = str(s.ps[f.k]));
+  if (s.checks) Object.keys(b.checks).forEach(k => b.checks[k] = !!s.checks[k]);
+  if (!b.action && Array.isArray(s.reflect)) b.action = str(s.reflect[2]);  // older saves
+  return b;
+}
+function compose(){
+  const v = k => state.ps[k].trim().replace(/[.\s]+$/, "");
+  return `In ${v("system") || "[our system]"}, ${v("pattern") || "[pattern over time]"}. ` +
+    `This is driven by ${v("structure") || "[structure]"}, and reinforced by the belief that ${v("belief") || "[mental model]"}. ` +
+    `We want to ${v("change") || "[shift a structure or belief]"} so that ${v("desired") || "[desired pattern]"}.`;
+}
+const afterText = () => state.afterEdited ? state.after : compose();
+const hasAfter = () => state.afterEdited ? !!state.after.trim() : FIELDS.some(f => state.ps[f.k].trim());
+const lc1 = t => t ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+const matchWord = (re, t) => { const m = t.match(re); return m ? m[0] : null; };
+
+let state, sel = "start", hl = null;
+try { const raw = localStorage.getItem(KEY); state = raw ? normalize(JSON.parse(raw)) : null; } catch(e) { state = null; }
+if (!state) state = fromExample("office");
+
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+
+// ---------- iceberg shape ----------
+// half-widths (fraction of width) at each band boundary
+const W = [0.17, 0.27, 0.37, 0.45, 0.38];
+const pct = v => (v*100).toFixed(1) + "%";
+function clipFor(i){
+  if (i === 0){
+    // jagged tip
+    const b = W[1];
+    return `polygon(${pct(.5-b)} 100%, 31% 52%, 38% 22%, 44% 6%, 48% 0%, 53% 12%, 57% 4%, 63% 30%, 69% 55%, ${pct(.5+b)} 100%)`;
+  }
+  if (i === 3){
+    const t = W[3], b = W[4];
+    return `polygon(${pct(.5-t)} 0, ${pct(.5+t)} 0, ${pct(.5+t+.01)} 35%, ${pct(.5+.43)} 72%, ${pct(.5+b)} 92%, 70% 100%, 30% 100%, ${pct(.5-b)} 92%, ${pct(.5-.43)} 72%, ${pct(.5-t-.01)} 35%)`;
+  }
+  const t = W[i], b = W[i+1];
+  return `polygon(${pct(.5-t)} 0, ${pct(.5+t)} 0, ${pct(.5+b)} 100%, ${pct(.5-b)} 100%)`;
+}
+function padFor(i){
+  if (i === 0) return "31%";
+  if (i === 3) return pct(.5 - .40 + .03);
+  return pct(.5 - Math.min(W[i], W[i+1]) + .03);
+}
+
+function renderBerg(){
+  $("berg").innerHTML = LEVELS.map((L,i) => {
+    const notes = state.notes[L.id];
+    const chips = notes.map(n => `<span class="chip${hl===n.id?" hl":""}" draggable="true" data-note="${n.id}">${esc(n.text)}</span>`).join("")
+      || `<span class="chip ghost" data-add="${L.id}">+ Add ${L.name.toLowerCase()}</span>`;
+    return `<div class="row ${i?"under":"above"}${sel===L.id?" sel":""}" data-level="${L.id}" data-i="${i}">
+      ${i===1?'<div class="waterline">▲ visible<br>▼ hidden</div>':""}
+      <div class="ice" style="clip-path:${clipFor(i)}"></div>
+      <div class="content" style="padding-left:${padFor(i)};padding-right:${padFor(i)}">
+        <div class="lvl"><span class="n">${i+1}</span>${esc(L.name)} <span class="verb">· ${L.verb}</span></div>
+        <div class="chips">${chips}</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ---------- side panel ----------
+function stepsHTML(){
+  const lab = {start:"Start", reframe:"Reframe"};
+  return `<div class="steps">${ORDER.map(id => {
+    const i = LEVELS.findIndex(l => l.id === id);
+    const t = lab[id] || `${i+1}. ${LEVELS[i].name.split(" ")[0]}`;
+    return `<button data-step="${id}" class="${sel===id?"on":""}">${t}</button>`; }).join("")}</div>`;
+}
+function navHTML(){
+  const idx = ORDER.indexOf(sel);
+  const nextLabel = sel === "start" ? "Start with events →" : sel === "mental" ? "Reframe the problem →" : "Go deeper →";
+  return `<div class="nav">
+      <button class="btn" data-go="${ORDER[idx-1]||""}" ${idx===0?"disabled":""}>← Back</button>
+      ${idx < ORDER.length-1 ? `<button class="btn primary" data-go="${ORDER[idx+1]}">${nextLabel}</button>` : `<button class="btn primary" id="toSummary">See summary</button>`}
+    </div>`;
+}
+function beforeObs(){
+  const t = state.before.trim(); if (!t) return "";
+  const sol = matchWord(SOL_RE, t), time = matchWord(TIME_RE, t);
+  const out = [];
+  if (sol) out.push(`<div class="w">⚠ It contains a solution in disguise (“${esc(sol)}”). Putting the fix in the problem narrows your options before you understand the system.</div>`);
+  if (!time) out.push(`<div class="w">⚠ It has no time dimension, so it probably describes an event, not a pattern.</div>`);
+  if (!out.length) out.push(`<div>It already has a time dimension and no obvious fix built in. Now check it reaches below the waterline.</div>`);
+  return out.join("");
+}
+function checksHTML(){
+  const t = afterText();
+  const time = matchWord(TIME_RE, t), sol = matchWord(SOL_RE, t);
+  const auto = (ok, label, note) => `<li><span class="ic ${ok?"ok":"no"}">${ok?"✓":"!"}</span><span>${label}<small>${note}</small></span></li>`;
+  const man = (k, label, note) => `<li><input type="checkbox" class="ic" data-check="${k}" ${state.checks[k]?"checked":""} id="ck-${k}"><label for="ck-${k}">${label}<small>${note}</small></label></li>`;
+  return auto(!!time, "It describes a pattern over time", time ? `Found “${esc(time)}”.` : "No time words found. Is this still an event?") +
+    man("structure", "It names a structure that produces the pattern", "A rule, incentive, layout, contract or flow you could redesign.") +
+    man("belief", "It names the belief that keeps that structure in place", "Something people assume or value.") +
+    auto(!sol, "It isn't a solution in disguise", sol ? `Watch out for “${esc(sol)}”. Naming what to shift is fine; naming a specific fix is not.` : "No built-in fix spotted.") +
+    man("influence", "I can actually influence this from my role", "If not, step up one level, or name who you'd need to bring in.");
+}
+function renderPanel(){
+  const p = $("panel");
+  if (sel === "start"){
+    p.innerHTML = stepsHTML() + `<span class="badge">Before you begin</span>
+      <h2>The problem, as you see it now</h2>
+      <div class="desc">Write the problem in one sentence, the way you'd describe it to a colleague today. Don't polish it. You'll come back and rewrite it at the end, then compare.</div>
+      <h3>Issue you're exploring</h3>
+      <div class="hint" style="margin-top:0">Give it a short name in the box at the top of the page.</div>
+      <h3>My problem statement (first draft)</h3>
+      <textarea rows="3" data-field="before" placeholder="e.g. Bins overflow every Friday and we need more bins.">${esc(state.before)}</textarea>
+      ${navHTML()}`;
+    return;
+  }
+  if (sel === "reframe"){
+    const lv = [["events","Events"],["patterns","Patterns"],["structures","Structures"],["mental","Mental models"]];
+    const sugg = f => {
+      if (!f.from) return "";
+      const items = f.from === "act" ? ["structures","mental"].map(k => state.act[k]).filter(x => x.trim()) : state.notes[f.from].map(n => n.text);
+      return items.length ? `<div class="sugg">${items.map(t => `<button data-ins="${f.k}" data-text="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>` : "";
+    };
+    p.innerHTML = stepsHTML() + `<span class="badge">Final step · Reframe</span>
+      <h2>Reframe your problem statement</h2>
+      <div class="desc">Use what you found below the waterline to rewrite the problem so it's worth acting on.</div>
+      <h3>Your first draft</h3>
+      ${state.before.trim() ? `<div class="quote">${esc(state.before)}</div>
+        <div style="font-size:14px;margin-top:10px">Which level does it sit at?</div>
+        <div class="radios">${lv.map(([k,n]) => `<label><input type="radio" name="bl" data-field="beforeLevel" value="${k}" ${state.beforeLevel===k?"checked":""}>${n}</label>`).join("")}</div>
+        <div class="obs">${beforeObs()}</div>`
+      : `<div class="empty">You didn't write one. <button class="link" data-go="start">Add it</button> so you can compare.</div>`}
+      <h3>Build it from your iceberg</h3>
+      <div class="hint" style="margin:0 0 8px">Tap a suggestion to pull in one of your notes, then edit the wording.</div>
+      ${FIELDS.map(f => `<label class="field"><span>${f.label}</span><textarea rows="2" data-ps="${f.k}" placeholder="${esc(f.ph)}">${esc(state.ps[f.k])}</textarea>${sugg(f)}</label>`).join("")}
+      <h3>Your reframed problem statement</h3>
+      <textarea rows="6" id="after">${esc(afterText())}</textarea>
+      <div class="hint">${state.afterEdited ? `You've edited this by hand. <button class="link" id="rebuild">Rebuild from the fields</button>` : "Built from the fields above. Edit it freely to make it sound like you."}</div>
+      <h3>Check it</h3>
+      <ul class="checks" id="checks">${checksHTML()}</ul>
+      <h3>Where will you act?</h3>
+      <select class="full" data-field="actLevel"><option value="">Choose a level…</option>${lv.map(([k,n]) => `<option value="${k}" ${state.actLevel===k?"selected":""}>${n}</option>`).join("")}</select>
+      <textarea rows="2" data-field="why" placeholder="Why here? Deeper levels have more leverage. Balance that against what you can influence from your role." style="margin-top:6px">${esc(state.why)}</textarea>
+      <h3>One thing I'll do in the next month</h3>
+      <textarea rows="2" data-field="action" placeholder="Small, specific and in your control">${esc(state.action)}</textarea>
+      ${navHTML()}`;
+    return;
+  }
+  const L = LEVELS.find(l => l.id === sel), i = LEVELS.indexOf(L);
+  const notes = state.notes[L.id];
+  p.innerHTML = stepsHTML() + `
+    <span class="badge">Level ${i+1} · ${L.verb}</span>
+    <h2>${esc(L.name)}</h2>
+    <div class="desc"><b>${esc(L.short)}</b> ${esc(L.desc)}</div>
+    <h3>Guiding questions</h3>
+    <ul class="qs">${L.qs.map(q=>`<li>${esc(q)}</li>`).join("")}</ul>
+    <div class="tip"><b>Is it really ${L.id==="events"?"an event":"a " + (L.id==="mental"?"mental model":L.id==="structures"?"structure":"pattern")}?</b> ${esc(L.tip)}</div>
+    <h3>Your notes (${notes.length})</h3>
+    <div class="add"><textarea id="newNote" rows="2" placeholder="Add to ${esc(L.name.toLowerCase())}…"></textarea><button class="btn primary" id="addBtn">Add</button></div>
+    <div class="hint">Press Enter to add. Use ↑ ↓ to move a note to another level, or drag it on the iceberg.</div>
+    <ul class="notes">${notes.map(n => `<li class="${hl===n.id?"hl":""}">
+        <input value="${esc(n.text)}" data-edit="${n.id}" aria-label="Edit note">
+        <button class="ib" data-move="${n.id}" data-dir="-1" title="Move up a level" ${i===0?"disabled":""}>↑</button>
+        <button class="ib" data-move="${n.id}" data-dir="1" title="Move down a level" ${i===3?"disabled":""}>↓</button>
+        <button class="ib" data-del="${n.id}" title="Delete">×</button></li>`).join("") || `<li class="empty">Nothing here yet.</li>`}</ul>
+    <h3>Response at this level: ${L.verb}</h3>
+    <textarea rows="2" data-act="${L.id}" placeholder="${esc(L.act)}">${esc(state.act[L.id])}</textarea>
+    ${navHTML()}`;
+}
+function renderPcard(){
+  const b = state.before.trim(), a = hasAfter();
+  const c = $("pcard");
+  c.innerHTML = `<div class="before"><div class="lab">First draft</div><div class="txt">${b ? esc(b) : "<i>Not written yet</i>"}</div></div>` +
+    `<div class="after"><div class="lab">Reframed problem</div><div>${a ? `<span class="txt">${esc(afterText())}</span>` : "<i style='color:var(--muted)'>Complete the iceberg, then reframe it here.</i>"}</div></div>`;
+}
+
+function render(){ renderBerg(); renderPanel(); renderPcard(); $("issue").value = state.title; }
+function select(id, focus){
+  sel = id; hl = null; render();
+  if (focus && $("newNote")) $("newNote").focus();
+  if (window.innerWidth <= 900 && focus !== false) $("panel").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function findNote(id){
+  for (const L of LEVELS){ const i = state.notes[L.id].findIndex(n => n.id === id); if (i > -1) return {level:L.id, i}; }
+  return null;
+}
+function moveNote(id, to){
+  const f = findNote(id); if (!f || f.level === to) return;
+  const [n] = state.notes[f.level].splice(f.i, 1);
+  state.notes[to].push(n); save();
+}
+function addNote(){
+  const t = $("newNote"); const v = t.value.trim(); if (!v) return;
+  state.notes[sel].push({id:uid(), text:v}); save(); renderBerg(); renderPanel();
+  $("newNote").focus();
+}
+
+// ---------- events: iceberg ----------
+$("berg").addEventListener("click", e => {
+  const chip = e.target.closest(".chip");
+  const row = e.target.closest(".row"); if (!row) return;
+  if (chip && chip.dataset.note){ sel = row.dataset.level; hl = chip.dataset.note; render();
+    const inp = document.querySelector(`[data-edit="${hl}"]`); if (inp && window.innerWidth > 900) inp.focus();
+    else if (window.innerWidth <= 900) $("panel").scrollIntoView({behavior:"smooth"}); return; }
+  select(row.dataset.level, !!(chip && chip.dataset.add));
+});
+let dragId = null;
+$("berg").addEventListener("dragstart", e => { const c = e.target.closest(".chip[data-note]"); if (!c) return; dragId = c.dataset.note; e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "move"; });
+$("berg").addEventListener("dragover", e => { if (!dragId) return; const r = e.target.closest(".row"); if (!r) return; e.preventDefault();
+  document.querySelectorAll(".row.drop").forEach(x => x !== r && x.classList.remove("drop")); r.classList.add("drop"); });
+$("berg").addEventListener("dragleave", e => { const r = e.target.closest(".row"); if (r && !r.contains(e.relatedTarget)) r.classList.remove("drop"); });
+$("berg").addEventListener("drop", e => { const r = e.target.closest(".row"); if (!r || !dragId) return; e.preventDefault();
+  moveNote(dragId, r.dataset.level); hl = dragId; sel = r.dataset.level; dragId = null; render(); });
+$("berg").addEventListener("dragend", () => { dragId = null; document.querySelectorAll(".row.drop").forEach(x => x.classList.remove("drop")); });
+
+// ---------- events: panel ----------
+$("panel").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.step) return select(b.dataset.step, false);
+  if (b.dataset.go !== undefined && b.dataset.go) return select(b.dataset.go, false);
+  if (b.id === "addBtn") return addNote();
+  if (b.id === "toSummary") return openSummary();
+  if (b.id === "rebuild"){ state.afterEdited = false; state.after = ""; save(); renderPanel(); renderPcard(); return; }
+  if (b.dataset.ins){
+    const k = b.dataset.ins, txt = lc1(b.dataset.text.trim().replace(/[.\s]+$/, ""));
+    state.ps[k] = state.ps[k].trim() ? state.ps[k].trim().replace(/[.\s]+$/, "") + (k === "belief" ? " and that " : ", ") + txt : txt;
+    const ta = document.querySelector(`[data-ps="${k}"]`); if (ta) ta.value = state.ps[k];
+    save(); syncAfter(); return;
+  }
+  if (b.dataset.del){ const f = findNote(b.dataset.del); state.notes[f.level].splice(f.i,1); save(); hl=null; render(); return; }
+  if (b.dataset.move){
+    const f = findNote(b.dataset.move); const i = LEVELS.findIndex(l => l.id === f.level) + Number(b.dataset.dir);
+    if (i < 0 || i > 3) return;
+    moveNote(b.dataset.move, LEVELS[i].id); hl = b.dataset.move; render();
+    toast(`Moved to ${LEVELS[i].name}`);
+  }
+});
+$("panel").addEventListener("keydown", e => {
+  if (e.target.id === "newNote" && e.key === "Enter" && !e.shiftKey){ e.preventDefault(); addNote(); }
+});
+$("panel").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.edit){ const f = findNote(t.dataset.edit); if (f){ state.notes[f.level][f.i].text = t.value; save(); renderBerg(); } }
+  else if (t.dataset.act){ state.act[t.dataset.act] = t.value; save(); }
+  else if (t.dataset.field && t.type !== "radio"){ state[t.dataset.field] = t.value; save(); renderPcard(); }
+  else if (t.dataset.ps){ state.ps[t.dataset.ps] = t.value; save(); syncAfter(); }
+  else if (t.id === "after"){
+    state.after = t.value; save(); renderPcard();
+    if (!state.afterEdited){ state.afterEdited = true; save(); const h = t.nextElementSibling; if (h) h.innerHTML = `You've edited this by hand. <button class="link" id="rebuild">Rebuild from the fields</button>`; }
+    $("checks").innerHTML = checksHTML();
+  }
+});
+function syncAfter(){
+  if (!state.afterEdited && $("after")) $("after").value = compose();
+  if ($("checks")) $("checks").innerHTML = checksHTML();
+  renderPcard();
+}
+$("panel").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.edit && !t.value.trim()){ const f = findNote(t.dataset.edit); if (f){ state.notes[f.level].splice(f.i,1); save(); render(); } }
+  if (t.type === "radio" && t.dataset.field){ state[t.dataset.field] = t.value; save(); }
+  if (t.dataset.check){ state.checks[t.dataset.check] = t.checked; save(); }
+});
+$("pcard").addEventListener("click", () => select("reframe"));
+
+// ---------- header ----------
+$("issue").addEventListener("input", e => { state.title = e.target.value; save(); });
+$("example").addEventListener("change", e => {
+  const v = e.target.value; e.target.value = ""; if (!v) return;
+  openConfirm(v === "blank" ? "Start a blank iceberg?" : `Load the "${e.target.querySelector(`[value=${v}]`).textContent}" example?`,
+    "This replaces what's on the iceberg now. Use Save / Load first if you want to keep it.",
+    () => { state = v === "blank" ? blankState() : fromExample(v); sel = "start"; hl = null; save(); render(); if (v==="blank") $("issue").focus(); });
+});
+$("btnFocus").addEventListener("click", () => {
+  const p = $("panel"), on = p.style.display === "none";
+  p.style.display = on ? "" : "none";
+  $("main").style.gridTemplateColumns = on ? "" : "1fr";
+  $("main").style.maxWidth = on ? "" : "1000px";
+  $("btnFocus").textContent = on ? "Present" : "Edit";
+});
+$("btnSummary").addEventListener("click", openSummary);
+$("btnSave").addEventListener("click", openSave);
+
+// ---------- modal ----------
+function modal(title, hint, text, btns, readonly){
+  $("mTitle").textContent = title; $("mHint").textContent = hint;
+  const ta = $("mText"); ta.value = text; ta.readOnly = !!readonly; ta.style.display = text === null ? "none" : "";
+  $("mBtns").innerHTML = "";
+  btns.forEach(([label, fn, primary]) => { const b = document.createElement("button"); b.className = "btn" + (primary?" primary":""); b.textContent = label; b.onclick = fn; $("mBtns").appendChild(b); });
+  $("modal").classList.add("on");
+}
+const closeModal = () => $("modal").classList.remove("on");
+$("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+function copyText(t){
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+    .then(() => toast("Copied"))
+    .catch(() => { $("mText").select(); toast("Select all and copy manually"); });
+}
+function summaryText(){
+  let s = `# Iceberg model: ${state.title || "(untitled issue)"}\n`;
+  s += `\n## First draft of the problem\n${state.before.trim() || "(not written)"}\n`;
+  if (state.beforeLevel) s += `\n_Sits at: ${LEVELS.find(l => l.id === state.beforeLevel).name}_\n`;
+  LEVELS.forEach((L,i) => {
+    s += `\n## ${i+1}. ${L.name} (${L.verb})${i===1?"  — below the waterline":""}\n`;
+    const n = state.notes[L.id];
+    s += n.length ? n.map(x => `- ${x.text}`).join("\n") + "\n" : "- (none yet)\n";
+    if (state.act[L.id].trim()) s += `\n**Response (${L.verb.toLowerCase()}):** ${state.act[L.id].trim()}\n`;
+  });
+  s += `\n## Reframed problem statement\n${hasAfter() ? afterText().trim() : "(not written yet)"}\n`;
+  if (state.actLevel) s += `\n**Where I'll act:** ${LEVELS.find(l => l.id === state.actLevel).name}${state.why.trim() ? ". " + state.why.trim() : ""}\n`;
+  if (state.action.trim()) s += `\n**One thing I'll do in the next month:** ${state.action.trim()}\n`;
+  return s;
+}
+function openSummary(){
+  modal("Summary", "Copy this into a doc, email or your class forum.", summaryText(),
+    [["Close", closeModal], ["Copy", () => copyText($("mText").value), true]], true);
+}
+function openSave(){
+  modal("Save / Load", "Copy this code to save your iceberg (or send it to your facilitator). To load one, paste a code here and press Load.",
+    JSON.stringify({title:state.title, notes:Object.fromEntries(LEVELS.map(L=>[L.id, state.notes[L.id].map(n=>n.text)])), act:state.act, before:state.before, beforeLevel:state.beforeLevel, ps:state.ps, after:state.afterEdited?state.after:"", afterEdited:state.afterEdited, checks:state.checks, actLevel:state.actLevel, why:state.why, action:state.action}, null, 1),
+    [["Close", closeModal], ["Load", () => {
+        try { state = normalize(JSON.parse($("mText").value)); sel = "start"; hl = null; save(); render(); closeModal(); toast("Loaded"); }
+        catch(e){ toast("That code couldn't be read. Check it was copied in full."); }
+      }], ["Copy", () => copyText($("mText").value), true]]);
+}
+function openConfirm(title, hint, fn){
+  modal(title, hint, null, [["Cancel", closeModal], ["Continue", () => { closeModal(); fn(); }, true]]);
+}
+let tt; function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 1800); }
+
+render();
+</script>
+</body>
+</html>
